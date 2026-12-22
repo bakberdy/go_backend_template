@@ -4,6 +4,8 @@
   "enabled": true,
   "bruteForceProtected": true,
   "accessTokenLifespan": 300,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
   "registrationAllowed": true,
   "registrationEmailAsUsername": true,
   "verifyEmail": true,

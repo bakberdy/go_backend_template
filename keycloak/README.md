@@ -65,6 +65,28 @@ In the app's `config/env/client/config.development.json`:
 On an Android emulator or device, forward the port first:
 `adb reverse tcp:8180 tcp:8180`.
 
+## Refresh tokens
+
+In both realms a refresh token works only once: each renewal gives a new one. If
+a used one comes again, Keycloak refuses it and ends the session of that client,
+so its newest token stops working too. A stolen copy is therefore worth nothing
+once both it and the real one were used. The settings are `revokeRefreshToken`
+and `refreshTokenMaxReuse` in the files in [`realms/`](realms).
+
+Every client, the app as well as the admin panel:
+
+- **Renews one at a time**, across browser tabs too. Two renewals with the same
+  token end the session.
+- **Saves the new refresh token first**, before it uses the new access token.
+- **Signs the person in again** when a renewal is refused. This also happens on
+  a phone that missed the answer to its last renewal, because the token it still
+  has was already used.
+
+A Keycloak that already runs [doesn't read the files again](#change-the-realms).
+To keep its users, switch this on in the admin console, in both realms: **Realm
+settings → Tokens → Refresh tokens → Revoke Refresh Token**, leave **Refresh
+Token Max Reuse** at 0, then **Save**. This signs nobody out.
+
 ## Registration, password and e-mail address
 
 App users do this on Keycloak's pages, which the app opens in the browser like
@@ -152,6 +174,8 @@ This setup is for development only. Production needs its own: `start` instead
 of `start-dev`, HTTPS, a real host name, new passwords and secrets kept outside
 the repository, no `local-cli` and `local-service`, no test users and the real
 redirect addresses.
+
+Refresh tokens must [work only once](#refresh-tokens) there too, in both realms.
 
 For the mails it needs a real mail server, a sender domain with SPF and DKIM,
 and the product's name as `displayName` of the realm `app`, because the mails

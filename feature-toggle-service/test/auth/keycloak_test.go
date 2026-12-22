@@ -250,3 +250,27 @@ func TestRealKeycloak(t *testing.T) {
 		}
 	}
 }
+
+// TestRefreshTokensWorkOnce checks a setting of both development realms: a
+// refresh token that was already used is refused, and its session ends. In a
+// Keycloak created before this setting, switch it on by hand: keycloak/README.md
+// says where.
+func TestRefreshTokensWorkOnce(t *testing.T) {
+	for realm, person := range map[string]string{"staff": "viewer", "app": "customer@example.com"} {
+		t.Run(realm, func(t *testing.T) {
+			first := support.PersonToken(t, realm, person, "refresh_token")
+			second, refusal := support.Renew(t, realm, first)
+			if second == "" || second == first {
+				t.Fatalf("the first renewal gave no new token, refusal %q", refusal)
+			}
+			for _, used := range []struct{ name, token string }{
+				{"the used token", first},
+				{"the new token of the same session", second},
+			} {
+				if next, refusal := support.Renew(t, realm, used.token); next != "" || refusal != "invalid_grant" {
+					t.Errorf("%s: renewed %v, refusal %q, want invalid_grant", used.name, next != "", refusal)
+				}
+			}
+		})
+	}
+}
