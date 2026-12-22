@@ -1,0 +1,445 @@
+openapi: 3.1.0
+info:
+  title: Feature toggle service
+  version: 1.0.0
+  description: >
+    /feature-toggles is for the apps, addresses under /admin are for people, and
+    addresses under /internal are for other services. Every error has the Error
+    shape.
+servers:
+  - url: http://127.0.0.1:8082
+security: [{ staffToken: [] }]
+paths:
+  /feature-toggles:
+    get:
+      summary: Get the value of every active toggle
+      description: >
+        Works with and without sign-in. A token that is wrong or has expired is
+        refused with 401. Values can also change while the revision stays the
+        same, for example when a rule starts. An app must skip a type that it
+        doesn't know.
+      security: [{ appToken: [] }, {}]
+      parameters:
+        - { name: X-Platform, in: header, required: true, schema: { $ref: "#/components/schemas/Platform" } }
+        - { name: X-App-Version, in: header, required: true, schema: { $ref: "#/components/schemas/AppVersion" } }
+        - name: X-Debug-User-Id
+          in: header
+          description: The signed-in user. Works only with AUTH_MODE=none; otherwise it has no effect.
+          schema: { type: string, maxLength: 128 }
+      responses:
+        "200":
+          description: The values for this user, platform and version
+          headers:
+            Cache-Control: { schema: { type: string, const: "private, no-cache" } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision, toggles]
+                properties:
+                  revision: { type: integer, description: Number of the last change of any toggle. For logs and support }
+                  toggles:
+                    type: object
+                    description: The values by toggle name
+                    additionalProperties:
+                      type: object
+                      required: [type, value]
+                      properties:
+                        type: { $ref: "#/components/schemas/Type" }
+                        value: { $ref: "#/components/schemas/Value" }
+              example:
+                revision: 42
+                toggles:
+                  seasonal_badge: { type: bool, value: true }
+                  seasonal_animation: { type: string, value: fireworks }
+        default: { $ref: "#/components/responses/Error" }
+  /internal/feature-toggles/{name}:
+    parameters: [{ $ref: "#/components/parameters/Name" }]
+    get:
+      summary: Get the value of one toggle
+      description: An archived toggle is answered with 404.
+      parameters:
+        - { name: platform, in: query, required: true, schema: { $ref: "#/components/schemas/Platform" } }
+        - { name: app_version, in: query, required: true, schema: { $ref: "#/components/schemas/AppVersion" } }
+        - { name: user_id, in: query, description: Left out when nobody is signed in, schema: { type: string, maxLength: 128 } }
+      responses:
+        "200":
+          description: The value
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NamedValue" }
+              example: { name: new_profile, type: bool, value: true }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/feature-toggles:
+    get:
+      summary: List toggles
+      parameters:
+        - { name: category, in: query, description: Key of a category, schema: { type: string } }
+        - { name: search, in: query, description: Part of the name or description, schema: { type: string } }
+        - { name: archived, in: query, description: The archived toggles instead of the active ones, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: Toggles sorted by name
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [toggles]
+                properties:
+                  toggles: { type: array, items: { $ref: "#/components/schemas/Toggle" } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Create a toggle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ToggleDraft" }
+            example:
+              name: seasonal_animation
+              category: seasonal
+              type: string
+              allowed_values: [none, happy_new_year, fireworks]
+              default: none
+              rules:
+                - when: { groups: [testers] }
+                  value: fireworks
+                - when: { min_app_version: 1.5.0, starts_at: "2026-12-20T00:00:00Z", ends_at: "2027-01-10T00:00:00Z" }
+                  value: happy_new_year
+              owner: mobile
+              remove_after: "2027-02-01"
+      responses:
+        "201": { $ref: "#/components/responses/Toggle" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/feature-toggles/{name}:
+    parameters: [{ $ref: "#/components/parameters/Name" }]
+    get:
+      summary: Get a toggle, archived or not
+      responses:
+        "200": { $ref: "#/components/responses/Toggle" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      summary: Replace everything but the name and the type
+      description: >
+        Send the whole toggle and the revision that you have seen as
+        `based_on_revision`. If the toggle has changed since then, the answer is
+        409 `toggle_changed`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ToggleDraft" }
+      responses:
+        "200": { $ref: "#/components/responses/Toggle" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/feature-toggles/{name}/archive:
+    parameters: [{ $ref: "#/components/parameters/Name" }]
+    post:
+      summary: Archive a toggle
+      responses:
+        "200": { $ref: "#/components/responses/Toggle" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/feature-toggles/{name}/preview:
+    parameters: [{ $ref: "#/components/parameters/Name" }]
+    post:
+      summary: Find out which value somebody gets, and why
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [platform, app_version]
+              properties:
+                user_id: { type: string, maxLength: 128, description: Left out when nobody is signed in }
+                platform: { $ref: "#/components/schemas/Platform" }
+                app_version: { $ref: "#/components/schemas/AppVersion" }
+                at: { type: string, format: date-time, description: The moment to try. Left out means now }
+      responses:
+        "200":
+          description: The value
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/NamedValue"
+                  - type: object
+                    required: [rule]
+                    properties:
+                      rule: { type: [integer, "null"], minimum: 0, description: "Index of the rule that gives the value, as in rules[1]. null for the default" }
+              example: { name: seasonal_animation, type: string, value: fireworks, rule: 0 }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/feature-toggles/{name}/history:
+    parameters: [{ $ref: "#/components/parameters/Name" }]
+    get:
+      summary: The last 100 changes of a toggle, newest first
+      parameters:
+        - { name: before, in: query, description: Only changes before this revision. Use the last one of a page to get the next page, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Changes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [changes]
+                properties:
+                  changes:
+                    type: array
+                    items:
+                      type: object
+                      required: [revision, before, after, changed_by, changed_at]
+                      properties:
+                        revision: { type: integer }
+                        before:
+                          description: null when the toggle was created
+                          anyOf: [{ $ref: "#/components/schemas/Toggle" }, { type: "null" }]
+                        after: { $ref: "#/components/schemas/Toggle" }
+                        changed_by:
+                          type: object
+                          required: [id, name]
+                          properties:
+                            id: { type: string }
+                            name: { type: string, description: The name at that moment }
+                        changed_at: { type: string, format: date-time }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/feature-toggles/{name}/restore:
+    parameters: [{ $ref: "#/components/parameters/Name" }]
+    post:
+      summary: Bring back the state that a toggle had at a revision
+      description: >
+        This is a new change with a new revision. It also brings an archived
+        toggle back.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, based_on_revision]
+              properties:
+                revision: { type: integer, minimum: 1 }
+                based_on_revision: { $ref: "#/components/schemas/BasedOnRevision" }
+      responses:
+        "200": { $ref: "#/components/responses/Toggle" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/categories:
+    get:
+      summary: List categories
+      responses:
+        "200":
+          description: Categories by sort_order, then by key
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [categories]
+                properties:
+                  categories: { type: array, items: { $ref: "#/components/schemas/Category" } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Create a category
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key, name]
+              properties:
+                key: { $ref: "#/components/schemas/Key" }
+                name: { type: string, minLength: 1, maxLength: 100 }
+                description: { type: string, maxLength: 1000 }
+                sort_order: { type: integer, minimum: 0, maximum: 1000000, default: 0 }
+      responses:
+        "201": { $ref: "#/components/responses/Category" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/categories/{key}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    put:
+      summary: Change the name, description and order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                description: { type: string, maxLength: 1000, description: Left out means empty }
+                sort_order: { type: integer, minimum: 0, maximum: 1000000, description: Left out means 0 }
+      responses:
+        "200": { $ref: "#/components/responses/Category" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a category without toggles
+      description: Archived toggles count too. If there are any, the answer is 409 `category_not_empty`.
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: "#/components/responses/Error" }
+  /healthz:
+    get:
+      summary: The process runs
+      security: []
+      responses:
+        "204": { description: Yes }
+  /readyz:
+    get:
+      summary: The toggles were loaded, so the service can answer the apps
+      security: []
+      responses:
+        "204": { description: Yes }
+        "503": { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    staffToken: { type: http, scheme: bearer, bearerFormat: JWT, description: Access token of the staff realm }
+    appToken: { type: http, scheme: bearer, bearerFormat: JWT, description: Access token of the app realm }
+  parameters:
+    Name: { name: name, in: path, required: true, schema: { type: string } }
+  responses:
+    Toggle:
+      description: The toggle
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Toggle"
+              - type: object
+                required: [warnings]
+                properties:
+                  warnings:
+                    type: object
+                    description: Rules that can never match any more, such as `rules[2]`, and why. They don't stop a save.
+                    additionalProperties: { type: string }
+    Category:
+      description: The category
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Category" }
+    Error:
+      description: >
+        400 bad request, 401 not signed in, 403 not allowed, 404 not found,
+        409 conflict, 413 too large, 422 wrong fields, 503 sign-in or user groups
+        can't be checked
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: validation_failed
+            message: The toggle can't be saved.
+            fields: { "rules[1].value": Must be one of the allowed values. }
+  schemas:
+    Key: { type: string, maxLength: 64, pattern: "^[a-z][a-z0-9]*(_[a-z0-9]+)*$" }
+    Platform: { type: string, enum: [ios, android_gms, android_no_gms] }
+    AppVersion:
+      type: string
+      description: One to four numbers. They are compared number by number, so 1.10.0 is newer than 1.9.0.
+      pattern: "^[0-9]{1,9}(\\.[0-9]{1,9}){0,3}$"
+      examples: [1.5.0]
+    Type: { type: string, enum: [bool, int, string] }
+    Value:
+      type: [boolean, integer, string]
+      description: >
+        Has the type of the toggle. A whole number is from -9007199254740991 to
+        9007199254740991, a text has at most 1000 characters.
+    NamedValue:
+      type: object
+      required: [name, type, value]
+      properties:
+        name: { type: string }
+        type: { $ref: "#/components/schemas/Type" }
+        value: { $ref: "#/components/schemas/Value" }
+    BasedOnRevision:
+      type: integer
+      minimum: 1
+      description: The revision that you have seen. Any revision since the last change of the toggle will do.
+    When:
+      type: object
+      additionalProperties: false
+      description: All conditions must fit. One that is left out isn't checked; without any, the rule fits every request.
+      properties:
+        groups:
+          type: array
+          description: The user is in at least one of these groups of user-group-service. Never fits without a signed-in user.
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Key" }
+        platforms: { type: array, minItems: 1, uniqueItems: true, items: { $ref: "#/components/schemas/Platform" } }
+        min_app_version: { $ref: "#/components/schemas/AppVersion" }
+        starts_at: { type: string, format: date-time, description: Fits from this moment on }
+        ends_at: { type: string, format: date-time, description: Fits until this moment, but not at it }
+    Rule:
+      type: object
+      additionalProperties: false
+      required: [when, value]
+      properties:
+        when: { $ref: "#/components/schemas/When" }
+        value: { $ref: "#/components/schemas/Value" }
+    ToggleDraft:
+      type: object
+      additionalProperties: false
+      required: [category, default, rules, owner]
+      properties:
+        name: { $ref: "#/components/schemas/Key", description: Required for a new toggle. Never changes }
+        category: { type: string, description: Key of a category }
+        description: { type: string, maxLength: 1000 }
+        type: { $ref: "#/components/schemas/Type", description: Required for a new toggle. Never changes }
+        allowed_values:
+          type: array
+          description: Only for a string
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items: { type: string, maxLength: 1000 }
+        min: { type: integer, description: Only for an int }
+        max: { type: integer, description: Only for an int }
+        default: { $ref: "#/components/schemas/Value", description: The value when no rule fits. Use the safe one that keeps the feature off }
+        rules:
+          type: array
+          description: The first rule that fits gives the value
+          maxItems: 50
+          items: { $ref: "#/components/schemas/Rule" }
+        owner: { type: string, minLength: 1, maxLength: 100, description: The team that looks after the toggle }
+        remove_after: { type: string, format: date, description: When the toggle should be removed from the code }
+        based_on_revision: { $ref: "#/components/schemas/BasedOnRevision", description: Required for a change. A new toggle doesn't need it }
+    Toggle:
+      type: object
+      required: [name, category, description, type, default, rules, owner, archived, revision]
+      properties:
+        name: { type: string }
+        category: { type: string }
+        description: { type: string }
+        type: { $ref: "#/components/schemas/Type" }
+        allowed_values: { type: array, items: { type: string }, description: Missing without a limit }
+        min: { type: integer, description: Missing without a limit }
+        max: { type: integer, description: Missing without a limit }
+        default: { $ref: "#/components/schemas/Value" }
+        rules: { type: array, items: { $ref: "#/components/schemas/Rule" } }
+        owner: { type: string }
+        remove_after: { type: string, format: date, description: Missing without a date }
+        archived: { type: boolean }
+        revision: { type: integer, description: Global revision of the last change of this toggle }
+    Category:
+      type: object
+      required: [key, name, description, sort_order, toggle_count, archived_toggle_count]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        description: { type: string }
+        sort_order: { type: integer }
+        toggle_count: { type: integer, description: Active toggles }
+        archived_toggle_count: { type: integer }
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, examples: [toggle_not_found] }
+        message: { type: string }
+        fields: { type: object, description: What is wrong with each field, additionalProperties: { type: string } }

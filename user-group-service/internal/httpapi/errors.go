@@ -14,6 +14,14 @@ type errorBody struct {
 	Lines   []lineError       `json:"lines,omitempty"`
 	// InvalidLines counts every wrong line; Lines holds only the first 100.
 	InvalidLines int `json:"invalid_lines,omitempty"`
+	// UsedBy lists what keeps a group from being archived.
+	UsedBy        []groupUse `json:"used_by,omitempty"`
+	UnknownGroups []string   `json:"unknown_groups,omitempty"`
+}
+
+type groupUse struct {
+	Service string `json:"service"`
+	Item    string `json:"item"`
 }
 
 type lineError struct {
@@ -58,6 +66,8 @@ func (a *api) fail(w http.ResponseWriter, r *http.Request, err error) {
 		request    *requestError
 		validation group.ValidationError
 		file       *group.InvalidFileError
+		inUse      group.InUseError
+		unknown    group.UnknownGroupsError
 		tooLarge   *http.MaxBytesError
 	)
 	switch {
@@ -75,6 +85,17 @@ func (a *api) fail(w http.ResponseWriter, r *http.Request, err error) {
 			body.Lines = append(body.Lines, lineError(l))
 		}
 		writeError(w, http.StatusUnprocessableEntity, body)
+		return
+	case errors.As(err, &inUse):
+		writeError(w, http.StatusConflict, errorBody{
+			Code: "group_in_use", Message: "This group is still in use, so it can't be archived.",
+			UsedBy: convert(inUse, func(u group.Use) groupUse { return groupUse(u) }),
+		})
+		return
+	case errors.As(err, &unknown):
+		writeError(w, http.StatusUnprocessableEntity, errorBody{
+			Code: "unknown_groups", Message: "Some groups don't exist or are archived.", UnknownGroups: unknown,
+		})
 		return
 	case errors.As(err, &tooLarge):
 		writeError(w, http.StatusRequestEntityTooLarge, errorBody{Code: "too_large", Message: "The request is too large."})

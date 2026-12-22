@@ -5,10 +5,12 @@ import (
 	"crypto/rsa"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,7 +33,12 @@ func newKey(t *testing.T) *rsa.PrivateKey {
 
 func sign(t *testing.T, alg jose.SignatureAlgorithm, key any, claims map[string]any) string {
 	t.Helper()
-	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: alg, Key: jose.JSONWebKey{Key: key, KeyID: "key-1"}}, nil)
+	return signAs(t, "key-1", alg, key, claims)
+}
+
+func signAs(t *testing.T, keyID string, alg jose.SignatureAlgorithm, key any, claims map[string]any) string {
+	t.Helper()
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: alg, Key: jose.JSONWebKey{Key: key, KeyID: keyID}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +67,7 @@ func request(authorization string) *http.Request {
 
 func claimsWith(changes map[string]any) map[string]any {
 	c := map[string]any{
-		"iss": testIssuer, "sub": "user-1", "typ": "Bearer", "name": "Test Person",
+		"iss": testIssuer, "sub": "user-1", "typ": "Bearer", "name": "Test Person", "azp": "admin-panel",
 		"aud": []string{"account", "user-group-service"}, "exp": time.Now().Add(time.Minute).Unix(),
 		"resource_access": map[string]any{
 			"user-group-service": map[string]any{"roles": []string{auth.RoleViewer}},
@@ -71,14 +78,35 @@ func claimsWith(changes map[string]any) map[string]any {
 	return c
 }
 
+// keyServer offers public keys the way Keycloak does.
+type keyServer struct {
+	*httptest.Server
+	keys      atomic.Pointer[jose.JSONWebKeySet]
+	downloads atomic.Int32
+}
+
+func newKeyServer(t *testing.T, keyID string, key *rsa.PrivateKey) *keyServer {
+	t.Helper()
+	server := &keyServer{}
+	server.offer(keyID, key)
+	server.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		server.downloads.Add(1)
+		_ = json.NewEncoder(w).Encode(server.keys.Load())
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+// offer replaces every key with this one.
+func (s *keyServer) offer(keyID string, key *rsa.PrivateKey) {
+	s.keys.Store(&jose.JSONWebKeySet{Keys: []jose.JSONWebKey{
+		{Key: key.Public(), KeyID: keyID, Algorithm: "RS256", Use: "sig"},
+	}})
+}
+
 func TestKeycloak(t *testing.T) {
 	key := newKey(t)
-	keys := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{
-			{Key: key.Public(), KeyID: "key-1", Algorithm: "RS256", Use: "sig"},
-		}})
-	}))
-	defer keys.Close()
+	keys := newKeyServer(t, "key-1", key)
 	keycloak := auth.NewKeycloak(testIssuer, keys.URL)
 
 	bearer := func(changes map[string]any) string {
@@ -89,7 +117,8 @@ func TestKeycloak(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Roles of other services must not count.
-	if caller.ID != "user-1" || caller.Name != "Test Person" || !slices.Equal(caller.Roles, []string{auth.RoleViewer}) {
+	if caller.ID != "user-1" || caller.Name != "Test Person" || caller.Client != "admin-panel" ||
+		!slices.Equal(caller.Roles, []string{auth.RoleViewer}) {
 		t.Fatalf("caller = %+v", caller)
 	}
 
@@ -101,6 +130,7 @@ func TestKeycloak(t *testing.T) {
 		"other realm":      bearer(map[string]any{"iss": "https://id.example.com/realms/app"}),
 		"other service":    bearer(map[string]any{"aud": "feature-toggle-service"}),
 		"ID token":         bearer(map[string]any{"typ": "ID"}),
+		"no client":        bearer(map[string]any{"azp": ""}),
 		"foreign key":      "Bearer " + sign(t, jose.RS256, newKey(t), claimsWith(nil)),
 		"shared secret":    "Bearer " + sign(t, jose.HS256, []byte("0123456789abcdef0123456789abcdef"), claimsWith(nil)),
 		"other algorithms": "Bearer " + sign(t, jose.PS256, key, claimsWith(nil)),
@@ -120,6 +150,53 @@ func TestKeycloak(t *testing.T) {
 	}
 }
 
+func TestNewKeysWorkWithoutARestart(t *testing.T) {
+	t.Parallel()
+	oldKey, newKey := newKey(t), newKey(t)
+	keys := newKeyServer(t, "old", oldKey)
+	keycloak := auth.NewKeycloak(testIssuer, keys.URL)
+	if _, err := keycloak.Authenticate(request("Bearer " + signAs(t, "old", jose.RS256, oldKey, claimsWith(nil)))); err != nil {
+		t.Fatal(err)
+	}
+
+	keys.offer("new", newKey)
+	token := "Bearer " + signAs(t, "new", jose.RS256, newKey, claimsWith(nil))
+	var err error
+	for range 50 { // new keys are downloaded at most once a second
+		if _, err = keycloak.Authenticate(request(token)); err == nil {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Errorf("a token with the new key is refused after 5 seconds: %v", err)
+}
+
+// Anybody can send tokens with unknown keys. They must not become as many
+// requests to Keycloak.
+func TestUnknownKeysAskKeycloakRarely(t *testing.T) {
+	t.Parallel()
+	key, foreign := newKey(t), newKey(t)
+	keys := newKeyServer(t, "key-1", key)
+	keycloak := auth.NewKeycloak(testIssuer, keys.URL)
+
+	tokens := make([]string, 100)
+	for i := range tokens {
+		tokens[i] = "Bearer " + signAs(t, fmt.Sprint("unknown-", i), jose.RS256, foreign, claimsWith(nil))
+	}
+	start := time.Now()
+	for _, token := range tokens {
+		if _, err := keycloak.Authenticate(request(token)); !errors.Is(err, auth.ErrUnauthenticated) {
+			t.Fatalf("error = %v, want ErrUnauthenticated", err)
+		}
+	}
+	if most := 1 + int32(time.Since(start)/time.Second); keys.downloads.Load() > most {
+		t.Errorf("%d tokens caused %d downloads, want at most %d", len(tokens), keys.downloads.Load(), most)
+	}
+	if _, err := keycloak.Authenticate(request("Bearer " + sign(t, jose.RS256, key, claimsWith(nil)))); err != nil {
+		t.Errorf("a right token is refused after the wrong ones: %v", err)
+	}
+}
+
 func TestKeycloakDown(t *testing.T) {
 	keys := httptest.NewServer(http.NotFoundHandler())
 	keys.Close()
@@ -135,14 +212,14 @@ func TestRealKeycloak(t *testing.T) {
 	issuer := support.KeycloakURL(t) + "/realms/staff"
 	keycloak := auth.NewKeycloak(issuer, issuer+"/protocol/openid-connect/certs")
 
-	for _, tt := range []struct{ token, name, role string }{
-		{support.PersonToken(t, "staff", "viewer", "access_token"), "Vera Test", auth.RoleViewer},
-		{support.PersonToken(t, "staff", "editor", "access_token"), "Egor Test", auth.RoleEditor},
-		{support.PersonToken(t, "staff", "publisher", "access_token"), "Petra Test", auth.RolePublisher},
-		{support.ServiceToken(t), "service-account-feature-toggle-service", auth.RoleGroupReader},
+	for _, tt := range []struct{ token, name, client, role string }{
+		{support.PersonToken(t, "staff", "viewer", "access_token"), "Vera Test", "local-cli", auth.RoleViewer},
+		{support.PersonToken(t, "staff", "editor", "access_token"), "Egor Test", "local-cli", auth.RoleEditor},
+		{support.PersonToken(t, "staff", "publisher", "access_token"), "Petra Test", "local-cli", auth.RolePublisher},
+		{support.ServiceToken(t), "service-account-feature-toggle-service", "feature-toggle-service", auth.RoleGroupReader},
 	} {
 		caller, err := keycloak.Authenticate(request("Bearer " + tt.token))
-		if err != nil || caller.ID == "" || caller.Name != tt.name || !slices.Equal(caller.Roles, []string{tt.role}) {
+		if err != nil || caller.ID == "" || caller.Name != tt.name || caller.Client != tt.client || !slices.Equal(caller.Roles, []string{tt.role}) {
 			t.Errorf("%s: caller = %+v, error %v", tt.name, caller, err)
 		}
 	}

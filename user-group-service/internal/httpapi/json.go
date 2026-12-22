@@ -11,7 +11,12 @@ const maxJSONBytes = 64 * 1024
 
 // readJSON refuses unknown fields, so a misspelled one is never ignored.
 func readJSON(w http.ResponseWriter, r *http.Request, into any) error {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBytes))
+	return readLargeJSON(w, r, into, maxJSONBytes)
+}
+
+// readLargeJSON is readJSON with another limit.
+func readLargeJSON(w http.ResponseWriter, r *http.Request, into any, maxBytes int64) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBytes))
 	decoder.DisallowUnknownFields()
 	err := decoder.Decode(into)
 	if err == nil {

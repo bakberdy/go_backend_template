@@ -70,6 +70,7 @@ paths:
     parameters: [{ $ref: "#/components/parameters/Key" }]
     post:
       summary: Archive a group
+      description: A group in use is refused with 409 `group_in_use`; `used_by` lists what uses it.
       responses:
         "200": { $ref: "#/components/responses/Group" }
         default: { $ref: "#/components/responses/Error" }
@@ -197,6 +198,62 @@ paths:
                 properties:
                   groups: { type: array, items: { type: string } }
         default: { $ref: "#/components/responses/Error" }
+  /internal/group-uses:
+    post:
+      summary: Tell that an item of the calling service uses groups
+      description: >
+        Groups that the item already uses stay. If a group is unknown or
+        archived, nothing is saved and the answer is 422 `unknown_groups`. The
+        service is the one that the token names. The body has at most 5 MB.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [item, groups]
+              properties:
+                item: { $ref: "#/components/schemas/UsingItem" }
+                groups: { type: array, minItems: 1, items: { type: string } }
+            example: { item: seasonal_badge, groups: [testers] }
+      responses:
+        "204": { description: Saved }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      summary: Replace all uses of the calling service
+      description: >
+        Send every item with its groups, at most 5 MB. What is not in the list is
+        no longer in use.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [uses]
+              properties:
+                uses:
+                  type: object
+                  description: The groups of each item
+                  propertyNames: { $ref: "#/components/schemas/UsingItem" }
+                  additionalProperties: { type: array, items: { type: string } }
+            example: { uses: { seasonal_badge: [testers], new_profile: [testers, premium] } }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [unknown_groups]
+                properties:
+                  unknown_groups:
+                    type: array
+                    description: Groups that don't exist or are archived. They were left out.
+                    items: { type: string }
+        default: { $ref: "#/components/responses/Error" }
   /healthz:
     get:
       summary: The process runs
@@ -268,6 +325,11 @@ components:
         created_by: { $ref: "#/components/schemas/Actor" }
         created_at: { type: string, format: date-time }
         confirmed_at: { type: [string, "null"], format: date-time }
+    UsingItem:
+      type: string
+      minLength: 1
+      maxLength: 128
+      description: The name of the item in the calling service. People see it when they try to archive the group.
     Error:
       type: object
       required: [code, message]
@@ -285,3 +347,13 @@ components:
               line: { type: integer }
               reason: { type: string }
         invalid_lines: { type: integer, description: All wrong lines }
+        used_by:
+          type: array
+          description: The first 100 items that use the group
+          items:
+            type: object
+            required: [service, item]
+            properties:
+              service: { type: string, examples: [feature-toggle-service] }
+              item: { type: string }
+        unknown_groups: { type: array, items: { type: string } }

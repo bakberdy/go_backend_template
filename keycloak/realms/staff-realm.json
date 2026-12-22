@@ -42,6 +42,15 @@
       "publicClient": true,
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": true
+    },
+    {
+      "clientId": "local-service",
+      "name": "Local development only: a service that calls the internal addresses",
+      "secret": "local-secret",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
     }
   ],
   "roles": {
@@ -61,6 +70,24 @@
         },
         {
           "name": "group-reader",
+          "description": "Use the internal API. For services only"
+        }
+      ],
+      "feature-toggle-service": [
+        {
+          "name": "viewer",
+          "description": "See toggles, categories and history; try rules out"
+        },
+        {
+          "name": "editor",
+          "description": "Also make changes in development"
+        },
+        {
+          "name": "publisher",
+          "description": "Also make changes in production"
+        },
+        {
+          "name": "toggle-reader",
           "description": "Use the internal API. For services only"
         }
       ]
@@ -84,6 +111,9 @@
       "clientRoles": {
         "user-group-service": [
           "viewer"
+        ],
+        "feature-toggle-service": [
+          "viewer"
         ]
       }
     },
@@ -103,6 +133,9 @@
       ],
       "clientRoles": {
         "user-group-service": [
+          "editor"
+        ],
+        "feature-toggle-service": [
           "editor"
         ]
       }
@@ -124,6 +157,9 @@
       "clientRoles": {
         "user-group-service": [
           "publisher"
+        ],
+        "feature-toggle-service": [
+          "publisher"
         ]
       }
     },
@@ -134,6 +170,16 @@
       "clientRoles": {
         "user-group-service": [
           "group-reader"
+        ]
+      }
+    },
+    {
+      "username": "service-account-local-service",
+      "enabled": true,
+      "serviceAccountClientId": "local-service",
+      "clientRoles": {
+        "feature-toggle-service": [
+          "toggle-reader"
         ]
       }
     }

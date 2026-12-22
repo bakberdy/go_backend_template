@@ -1,6 +1,7 @@
 package support
 
 import (
+	"cmp"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -64,7 +65,8 @@ func Serve(t *testing.T, options httpapi.Options) *API {
 	return &API{Roles: "editor,group-reader", t: t, url: server.URL}
 }
 
-// roleHeader signs a request in with the roles of its X-Test-Roles header.
+// roleHeader signs a request in with the roles of its X-Test-Roles header. The
+// application is test-service, or the one in X-Test-Client.
 type roleHeader struct{}
 
 func (roleHeader) Authenticate(r *http.Request) (auth.Caller, error) {
@@ -72,7 +74,8 @@ func (roleHeader) Authenticate(r *http.Request) (auth.Caller, error) {
 	if roles == "" {
 		return auth.Caller{}, auth.ErrUnauthenticated
 	}
-	return auth.Caller{ID: "u-1", Name: "Test Person", Roles: strings.Split(roles, ",")}, nil
+	client := cmp.Or(r.Header.Get("X-Test-Client"), "test-service")
+	return auth.Caller{ID: "u-1", Name: "Test Person", Client: client, Roles: strings.Split(roles, ",")}, nil
 }
 
 // Send sends a request. The body is JSON unless a header says otherwise;

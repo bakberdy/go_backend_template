@@ -14,6 +14,8 @@ type Store interface {
 	Group(ctx context.Context, key string) (Group, error)
 	CreateGroup(ctx context.Context, g Group, by Actor) (Group, error)
 	UpdateGroup(ctx context.Context, g Group, by Actor) (Group, error)
+	// ArchiveGroup returns an InUseError when the group has uses. It never
+	// misses one that is added at the same moment.
 	ArchiveGroup(ctx context.Context, key string, by Actor) (Group, error)
 
 	// CreateImport saves a preview. ids holds one valid user ID per line.
@@ -30,4 +32,10 @@ type Store interface {
 	WriteMembers(ctx context.Context, key string, w io.Writer, by Actor) error
 
 	History(ctx context.Context, key string) ([]Event, error)
+
+	// AddUses adds all of keys or, with an UnknownGroupsError, none.
+	AddUses(ctx context.Context, service, item string, keys []string) error
+	// ReplaceUses makes uses, groups by item, the only ones of service. It skips
+	// and returns the groups that don't exist or are archived.
+	ReplaceUses(ctx context.Context, service string, uses map[string][]string) (unknown []string, err error)
 }

@@ -1,11 +1,15 @@
 package auth
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httputil"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -24,8 +28,9 @@ type Keycloak struct {
 // NewKeycloak trusts the tokens of issuer that are signed with the keys at
 // keysURL. It makes no request, so the service can start before Keycloak.
 func NewKeycloak(issuer, keysURL string) *Keycloak {
-	ctx := oidc.ClientContext(context.Background(), &http.Client{Timeout: 5 * time.Second})
-	return &Keycloak{verifier: oidc.NewVerifier(issuer, keySet{oidc.NewRemoteKeySet(ctx, keysURL)}, &oidc.Config{
+	client := &http.Client{Timeout: 5 * time.Second, Transport: &keysTransport{}}
+	keys := oidc.NewRemoteKeySet(oidc.ClientContext(context.Background(), client), keysURL)
+	return &Keycloak{verifier: oidc.NewVerifier(issuer, keySet{keys}, &oidc.Config{
 		ClientID:             clientID,
 		SupportedSigningAlgs: []string{oidc.RS256},
 	})}
@@ -35,6 +40,7 @@ type claims struct {
 	Type              string `json:"typ"`
 	Name              string `json:"name"`
 	PreferredUsername string `json:"preferred_username"`
+	AuthorizedParty   string `json:"azp"`
 	ResourceAccess    map[string]struct {
 		Roles []string `json:"roles"`
 	} `json:"resource_access"`
@@ -60,14 +66,14 @@ func (k *Keycloak) Authenticate(r *http.Request) (Caller, error) {
 		return Caller{}, fmt.Errorf("%w: %w", ErrUnauthenticated, err)
 	}
 	// Keycloak signs ID tokens with the same keys; only access tokens count.
-	if c.Type != "Bearer" || token.Subject == "" {
+	if c.Type != "Bearer" || token.Subject == "" || c.AuthorizedParty == "" {
 		return Caller{}, fmt.Errorf("%w: not an access token", ErrUnauthenticated)
 	}
 	name := c.Name
 	if name == "" {
 		name = c.PreferredUsername
 	}
-	return Caller{ID: token.Subject, Name: name, Roles: c.ResourceAccess[clientID].Roles}, nil
+	return Caller{ID: token.Subject, Name: name, Client: c.AuthorizedParty, Roles: c.ResourceAccess[clientID].Roles}, nil
 }
 
 type keysErrorKey struct{}
@@ -86,4 +92,38 @@ func (s keySet) VerifySignature(ctx context.Context, jwt string) ([]byte, error)
 		}
 	}
 	return payload, err
+}
+
+// keysPause is the shortest time between two downloads of the keys. Every token
+// with an unknown key asks for one, and anybody can send such tokens.
+const keysPause = time.Second
+
+// keysTransport downloads the keys. During the pause it repeats the last answer.
+type keysTransport struct {
+	mu     sync.Mutex
+	next   time.Time // the end of the pause
+	answer []byte
+	err    error
+}
+
+func (t *keysTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !time.Now().Before(t.next) {
+		t.answer, t.err = download(r)
+		t.next = time.Now().Add(keysPause)
+	}
+	if t.err != nil {
+		return nil, t.err
+	}
+	return http.ReadResponse(bufio.NewReader(bytes.NewReader(t.answer)), r)
+}
+
+func download(r *http.Request) ([]byte, error) {
+	response, err := http.DefaultTransport.RoundTrip(r)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	return httputil.DumpResponse(response, true)
 }

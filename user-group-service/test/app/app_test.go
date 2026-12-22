@@ -3,6 +3,7 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"maps"
 	"net"
@@ -67,13 +68,14 @@ func start(t *testing.T, settings map[string]string) (address string, stop func(
 	return "", nil
 }
 
-// get returns the status of a request. The token may be empty.
-func get(t *testing.T, address, token string) int {
+// send returns the status and the body of an answer. The token may be empty.
+func send(t *testing.T, method, address, token, body string) (int, string) {
 	t.Helper()
-	request, err := http.NewRequest("GET", address, nil)
+	request, err := http.NewRequest(method, address, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
+	request.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		request.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -81,8 +83,19 @@ func get(t *testing.T, address, token string) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	response.Body.Close()
-	return response.StatusCode
+	defer response.Body.Close()
+	answer, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return response.StatusCode, string(answer)
+}
+
+// get returns the status of a GET request.
+func get(t *testing.T, address, token string) int {
+	t.Helper()
+	status, _ := send(t, "GET", address, token, "")
+	return status
 }
 
 func TestStartsOnAnEmptyDatabaseAndStops(t *testing.T) {
@@ -135,6 +148,33 @@ func TestSignInWithRealKeycloak(t *testing.T) {
 	} {
 		if status := get(t, address+tt.path, tt.token); status != tt.want {
 			t.Errorf("%s: %s = %d, want %d", tt.name, tt.path, status, tt.want)
+		}
+	}
+}
+
+// The token says which service uses a group. An admin sees that name when the
+// group can't be archived.
+func TestUsesNameTheServiceOfTheToken(t *testing.T) {
+	t.Parallel()
+	address, _ := start(t, map[string]string{
+		"ENVIRONMENT": "development", "AUTH_MODE": "keycloak", "DATABASE_URL": support.DatabaseURL(t),
+		"OIDC_ISSUER": support.KeycloakURL(t) + "/realms/staff",
+	})
+	editor, service := support.PersonToken(t, "staff", "editor", "access_token"), support.ServiceToken(t)
+	for _, step := range []struct {
+		method, path, token, body string
+		status                    int
+		answer                    string // a part of it
+	}{
+		{"POST", "/admin/groups", editor, `{"key":"testers","name":"Testers"}`, 201, `"testers"`},
+		{"POST", "/internal/group-uses", service, `{"item":"badge","groups":["testers"]}`, 204, ""},
+		{"POST", "/admin/groups/testers/archive", editor, "", 409, `[{"service":"feature-toggle-service","item":"badge"}]`},
+		{"PUT", "/internal/group-uses", service, `{"uses":{}}`, 200, `"unknown_groups":[]`},
+		{"POST", "/admin/groups/testers/archive", editor, "", 200, `"archived":true`},
+	} {
+		status, answer := send(t, step.method, address+step.path, step.token, step.body)
+		if status != step.status || !strings.Contains(answer, step.answer) {
+			t.Fatalf("%s %s = %d %s, want %d with %s", step.method, step.path, status, answer, step.status, step.answer)
 		}
 	}
 }
