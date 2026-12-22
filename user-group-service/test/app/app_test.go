@@ -117,7 +117,7 @@ func TestStartsOnAnEmptyDatabaseAndStops(t *testing.T) {
 func TestAsksForSignInWithoutKeycloak(t *testing.T) {
 	t.Parallel()
 	address, stop := start(t, map[string]string{
-		"ENVIRONMENT": "production", "AUTH_MODE": "keycloak", "DATABASE_URL": support.DatabaseURL(t),
+		"ENVIRONMENT": "development", "AUTH_MODE": "keycloak", "DATABASE_URL": support.DatabaseURL(t),
 		"OIDC_ISSUER": "https://127.0.0.1:1/realms/staff",
 	})
 	for _, path := range []string{"/admin/groups", "/internal/users/user-1/groups"} {
@@ -179,17 +179,22 @@ func TestUsesNameTheServiceOfTheToken(t *testing.T) {
 	}
 }
 
-// wantError runs a service that can't start. It must end by itself.
+// wantError runs a service that can't start. It must end by itself, without
+// telling the password of the database, which always contains "secret".
 func wantError(t *testing.T, reason string, changes map[string]string) {
 	t.Helper()
 	settings := map[string]string{
-		"ENVIRONMENT": "development", "AUTH_MODE": "none", "DATABASE_URL": "postgres://user@127.0.0.1:1/nothing",
+		"ENVIRONMENT": "development", "AUTH_MODE": "none", "DATABASE_URL": "postgres://user:%40secret@127.0.0.1:1/nothing",
 	}
 	maps.Copy(settings, changes)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	if _, err := run(ctx, settings); err == nil || !strings.HasPrefix(err.Error(), reason+": ") || ctx.Err() != nil {
+	log, err := run(ctx, settings)
+	if err == nil || !strings.HasPrefix(err.Error(), reason+": ") || ctx.Err() != nil {
 		t.Errorf("error = %v, want %q", err, reason)
+	}
+	if err != nil && strings.Contains(err.Error()+log, "secret") {
+		t.Errorf("the password of the database is in the error or in the log: %v %s", err, log)
 	}
 }
 
@@ -201,6 +206,51 @@ func TestNeedsSignInInProduction(t *testing.T) {
 func TestNeedsADatabase(t *testing.T) {
 	t.Parallel()
 	wantError(t, "migrate database", nil)
+}
+
+func TestNeedsAnEncryptedDatabaseInProduction(t *testing.T) {
+	t.Parallel()
+	const (
+		address  = "postgres://user:secret@127.0.0.1:1/nothing"
+		refused  = "open database: DATABASE_URL must use TLS with a checked certificate in production"
+		accepted = "migrate database" // it goes on, but no database answers
+	)
+	for _, tt := range []struct{ name, address, reason string }{
+		{"the default", address, refused},
+		{"disable", address + "?sslmode=disable", refused},
+		{"allow", address + "?sslmode=allow", refused},
+		{"prefer", address + "?sslmode=prefer", refused},
+		{"require", address + "?sslmode=require", refused},
+		{"verify-ca", address + "?sslmode=verify-ca", refused},
+		{"verify-full", address + "?sslmode=verify-full", accepted},
+		{"two servers", "host=127.0.0.1,localhost port=1 user=user password=secret sslmode=verify-full", accepted},
+		{"a socket as the second server", "host=127.0.0.1,/tmp port=1 user=user password=secret sslmode=verify-full", refused},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			wantError(t, tt.reason, map[string]string{
+				"ENVIRONMENT": "production", "AUTH_MODE": "keycloak", "OIDC_ISSUER": "https://127.0.0.1:1/realms/staff",
+				"DATABASE_URL": tt.address,
+			})
+		})
+	}
+}
+
+// If a special character isn't encoded, a part of the password counts as another
+// part of the address.
+func TestAWrongDatabaseAddressStaysSecret(t *testing.T) {
+	t.Parallel()
+	for _, address := range []string{
+		"postgres://user:a@secret@127.0.0.1:1/nothing",
+		"postgres://user:/secret@127.0.0.1:1/nothing",
+		"postgres://user:a/secret@127.0.0.1:1/nothing",
+		"postgres://user:1/secret?a=b@127.0.0.1:1/nothing",
+		"postgres://user:a@secret?a=b@127.0.0.1:1/nothing",
+		"host=127.0.0.1 port=1 user=user password=a secret",
+	} {
+		t.Run(address, func(t *testing.T) {
+			wantError(t, "open database: DATABASE_URL is wrong", map[string]string{"DATABASE_URL": address})
+		})
+	}
 }
 
 func TestNeedsAFreePort(t *testing.T) {

@@ -46,12 +46,20 @@ Every request then needs the header `Authorization: Bearer <access token>`.
 | `ENVIRONMENT` | `development` or `production`. Required |
 | `AUTH_MODE` | `keycloak` or `none`. Required. `none` works only in development |
 | `OIDC_ISSUER` | Address of the Keycloak realm, exactly as its tokens name it. Required with `keycloak`; `https` in production |
-| `OIDC_KEYS_URL` | Where to download the public keys, if the service reaches Keycloak by another address. Default: the `certs` address of the issuer |
-| `DATABASE_URL` | PostgreSQL address. Required |
+| `OIDC_KEYS_URL` | Where to download the public keys, if the service reaches Keycloak by another address; `https` in production. Default: the `certs` address of the issuer |
+| `DATABASE_URL` | PostgreSQL address. Required; with `sslmode=verify-full` in production |
 | `HTTP_ADDR` | Where to listen. Default `127.0.0.1:8081` |
 
 With `AUTH_MODE=none` everyone who reaches the service can do everything, so
 the service refuses to start that way in production.
+
+In production it also refuses to start with an address that isn't encrypted,
+even inside a private network. `sslmode=verify-full` checks the certificate of
+the database too; if a private authority signed it, add `sslrootcert=<file>` to
+the address.
+
+The service itself answers over plain HTTP. In production, something in front of
+it must offer `https`, or `feature-toggle-service` refuses its address.
 
 ## Structure
 

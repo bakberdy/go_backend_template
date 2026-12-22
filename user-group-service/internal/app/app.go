@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"user-group-service/internal/auth"
@@ -27,7 +29,7 @@ func Run(ctx context.Context, getenv func(string) string, logger *slog.Logger) e
 		return fmt.Errorf("configuration: %w", err)
 	}
 
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	pool, err := openDatabase(ctx, cfg)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
@@ -84,4 +86,29 @@ func Run(ctx context.Context, getenv func(string) string, logger *slog.Logger) e
 	}
 	logger.Info("service finished")
 	return nil
+}
+
+// openDatabase prepares the connections to the database. In production each of
+// them must be encrypted, and the server must prove its name. No error quotes the
+// address, because the password is in it.
+func openDatabase(ctx context.Context, cfg config.Config) (*pgxpool.Pool, error) {
+	settings, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	// The driver ends the password at the first @, unless a / comes before it. An
+	// @ after that means that the password has such a character itself. Its rest
+	// then counts as another name, which every later error would quote.
+	_, rest, _ := strings.Cut(cfg.DatabaseURL, "://")
+	misread := strings.LastIndex(rest, "@") > strings.IndexAny(rest, "@/")
+	if err != nil || misread {
+		return nil, errors.New("DATABASE_URL is wrong: special characters in the user name and password must be percent-encoded, and files that it names must be readable")
+	}
+	if cfg.Environment == config.Production {
+		// The address can allow several connections, which are tried one after another.
+		first := &pgconn.FallbackConfig{TLSConfig: settings.ConnConfig.TLSConfig}
+		for _, connection := range append([]*pgconn.FallbackConfig{first}, settings.ConnConfig.Fallbacks...) {
+			if connection.TLSConfig == nil || connection.TLSConfig.InsecureSkipVerify {
+				return nil, errors.New("DATABASE_URL must use TLS with a checked certificate in production: sslmode=verify-full")
+			}
+		}
+	}
+	return pgxpool.NewWithConfig(ctx, settings)
 }

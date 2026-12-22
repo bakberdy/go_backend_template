@@ -62,6 +62,16 @@ func Load(getenv func(string) string) (Config, error) {
 
 	var problems []error
 	report := func(problem string) { problems = append(problems, errors.New(problem)) }
+	// checkAddress reports a setting that isn't the web address it must be. In
+	// production the connection must also be encrypted.
+	checkAddress := func(name, address, kind string) {
+		u, err := url.Parse(address)
+		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+			report(name + " must be " + kind)
+		} else if c.Environment == Production && u.Scheme != "https" {
+			report(name + " must use https in production")
+		}
+	}
 	if c.Environment != Development && c.Environment != Production {
 		report(fmt.Sprintf("ENVIRONMENT must be %q or %q", Development, Production))
 	}
@@ -71,11 +81,12 @@ func Load(getenv func(string) string) (Config, error) {
 			report("AUTH_MODE=none is allowed only with ENVIRONMENT=development")
 		}
 	case AuthKeycloak:
-		for _, realm := range []struct{ name, issuer string }{{"OIDC_ISSUER", c.OIDCIssuer}, {"APP_OIDC_ISSUER", c.AppOIDCIssuer}} {
-			if scheme := webScheme(realm.issuer); scheme == "" {
-				report(realm.name + " must be the address of a Keycloak realm")
-			} else if c.Environment == Production && scheme != "https" {
-				report(realm.name + " must use https in production")
+		checkAddress("OIDC_ISSUER", c.OIDCIssuer, "the address of a Keycloak realm")
+		checkAddress("APP_OIDC_ISSUER", c.AppOIDCIssuer, "the address of a Keycloak realm")
+		// If one isn't set, it starts with an issuer, which is checked already.
+		for _, name := range []string{"OIDC_KEYS_URL", "OIDC_TOKEN_URL", "APP_OIDC_KEYS_URL"} {
+			if address := getenv(name); address != "" {
+				checkAddress(name, address, "a web address")
 			}
 		}
 		if c.OIDCClientSecret == "" {
@@ -87,17 +98,6 @@ func Load(getenv func(string) string) (Config, error) {
 	if c.DatabaseURL == "" {
 		report("DATABASE_URL is required")
 	}
-	if webScheme(c.UserGroupServiceURL) == "" {
-		report("USER_GROUP_SERVICE_URL must be the address of user-group-service")
-	}
+	checkAddress("USER_GROUP_SERVICE_URL", c.UserGroupServiceURL, "the address of user-group-service")
 	return c, errors.Join(problems...)
-}
-
-// webScheme returns http or https, or "" if address is no web address.
-func webScheme(address string) string {
-	u, err := url.Parse(address)
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
-		return ""
-	}
-	return u.Scheme
 }

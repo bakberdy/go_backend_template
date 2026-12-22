@@ -47,6 +47,16 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 
 	var problems []error
+	// checkAddress reports a setting that isn't the web address it must be. In
+	// production the connection must also be encrypted.
+	checkAddress := func(name, address, kind string) {
+		u, err := url.Parse(address)
+		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+			problems = append(problems, fmt.Errorf("%s must be %s", name, kind))
+		} else if c.Environment == Production && u.Scheme != "https" {
+			problems = append(problems, fmt.Errorf("%s must use https in production", name))
+		}
+	}
 	if c.Environment != Development && c.Environment != Production {
 		problems = append(problems, fmt.Errorf("ENVIRONMENT must be %q or %q", Development, Production))
 	}
@@ -56,10 +66,10 @@ func Load(getenv func(string) string) (Config, error) {
 			problems = append(problems, errors.New("AUTH_MODE=none is allowed only with ENVIRONMENT=development"))
 		}
 	case AuthKeycloak:
-		if u, err := url.Parse(c.OIDCIssuer); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
-			problems = append(problems, errors.New("OIDC_ISSUER must be the address of a Keycloak realm"))
-		} else if c.Environment == Production && u.Scheme != "https" {
-			problems = append(problems, errors.New("OIDC_ISSUER must use https in production"))
+		checkAddress("OIDC_ISSUER", c.OIDCIssuer, "the address of a Keycloak realm")
+		// If it isn't set, it starts with the issuer, which is checked already.
+		if address := getenv("OIDC_KEYS_URL"); address != "" {
+			checkAddress("OIDC_KEYS_URL", address, "a web address")
 		}
 	default:
 		problems = append(problems, errors.New(`AUTH_MODE must be "none" or "keycloak"`))
