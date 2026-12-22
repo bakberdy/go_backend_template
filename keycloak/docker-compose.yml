@@ -13,11 +13,19 @@ services:
       interval: 2s
       retries: 30
 
+  # Catches all mails instead of delivering them. The image has its own health
+  # check, but no user of its own: without user it would run as root.
+  mail:
+    image: axllent/mailpit:v1.35.1
+    user: nobody
+    ports: ["127.0.0.1:8025:8025"]
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.4
     command: ["start-dev", "--import-realm"]
     depends_on:
       database: { condition: service_healthy }
+      mail: { condition: service_healthy }
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://database:5432/keycloak
@@ -28,6 +36,16 @@ services:
       KC_HEALTH_ENABLED: "true"
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: local-admin
+      # The mail server for the realm app: the service mail, unless .env names
+      # another one. Always define all seven: Keycloak doesn't read a missing
+      # variable as empty.
+      SMTP_HOST: ${SMTP_HOST:-mail}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_FROM: ${SMTP_FROM:-no-reply@example.com}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      SMTP_AUTH: ${SMTP_AUTH:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
     ports: ["127.0.0.1:8180:8080"]
     volumes: ["./realms:/opt/keycloak/data/import:ro"]
     healthcheck:

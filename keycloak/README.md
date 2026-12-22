@@ -65,6 +65,45 @@ In the app's `config/env/client/config.development.json`:
 On an Android emulator or device, forward the port first:
 `adb reverse tcp:8180 tcp:8180`.
 
+## Registration, password and e-mail address
+
+App users do this on Keycloak's pages, which the app opens in the browser like
+the sign-in.
+
+- **At registration** the password is chosen after the link in the mail is
+  opened. Before that nobody gets a token.
+- **`kc_action=UPDATE_PASSWORD` and `kc_action=UPDATE_EMAIL`** in the sign-in
+  address open the pages for a new password and a new e-mail address. The person
+  signs in again first. After "Cancel" the app gets
+  `kc_action_status=cancelled`.
+- **After a new password** the app gets `kc_action_status=success` and a code,
+  as after a sign-in. It must exchange the code for new tokens: if "Sign out
+  from other devices" was ticked, its old ones no longer work.
+- **After an e-mail change** the person returns to the app by themselves. The
+  new address counts once the link in the new mailbox is opened. Until then the
+  old one stays valid, but a new sign-in stops at the page "Update email".
+  Entering the old address there cancels the change.
+- **In the same browser** the link of a registration or a forgotten password
+  leads back to the app with a code. The page that the app itself opened may
+  return the error `temporarily_unavailable` first. The app then starts the
+  sign-in again without `prompt=create` and gets a code; no page appears.
+- **On another device**, in another browser or after more than 30 minutes, that
+  link can't lead back to the app. The person opens the app and signs in again.
+- **"Sign out from other devices"** is not ticked by default. If ticked, it also
+  signs the app out on other phones, and after an e-mail change on this one too.
+
+## Mails
+
+By default no mail leaves this computer: [Mailpit](https://mailpit.axllent.org)
+catches them all. Read them at <http://localhost:8025>.
+
+To use a real mail server, copy [`.env.example`](.env.example) to `.env` and
+fill it in. Keycloak reads these values only when it creates the realm, so
+[start again from nothing](#change-the-realms) after every change.
+
+If a mail is missing, the page or `docker compose logs keycloak` says why. A
+person gets at most one mail of the same kind every 30 seconds.
+
 ## Get a token by hand
 
 The clients `local-cli` and `local-service` exist only for this. The first one
@@ -95,6 +134,9 @@ setting:
 docker compose down -v && docker compose up -d --wait
 ```
 
+Keep all 14 `requiredActions` in `app-realm.json`. Keycloak drops most of those
+that aren't listed, `VERIFY_EMAIL` included.
+
 To connect a new service: add a client with its roles to
 `staff-realm.json`, and give those roles to the people and services that call
 it. If the apps call it too, add it to the audience of the clients in
@@ -106,5 +148,9 @@ This setup is for development only. Production needs its own: `start` instead
 of `start-dev`, HTTPS, a real host name, new passwords and secrets kept outside
 the repository, no `local-cli` and `local-service`, no test users and the real
 redirect addresses.
-Registration in the `app` realm also needs e-mail verification. Signing in by
-phone, Apple and Google is not set up yet.
+
+For the mails it needs a real mail server, a sender domain with SPF and DKIM,
+and the product's name as `displayName` of the realm `app`, because the mails
+show it (now "App users").
+
+Signing in by phone, Apple and Google is not set up yet.
