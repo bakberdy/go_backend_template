@@ -9,6 +9,72 @@ After adding, moving or renaming a file, or changing an import, run:
 go run tools/check_structure.go
 ```
 
+## Security comes first
+
+Security is a main part of this project, and every change keeps it. Never
+introduce a vulnerability: not for a deadline, a simpler solution, a test or a
+temporary workaround. When security conflicts with convenience, speed or
+another rule of this file, security wins. If a task can't be done safely, stop
+and say why instead of shipping the unsafe version.
+
+- **Closed by default:** every address needs sign-in and a role in
+  `httpapi/router.go`, apart from `/healthz` and `/readyz`. Another address that
+  answers without sign-in shows nothing private, and `docs/design.md` says why
+  it is open.
+- **Whose data:** a role alone is not enough. When data belongs to a person,
+  check that it is the caller's own. Who is calling comes from the token, never
+  from the address or the body. Only `/internal` takes the ID of another person,
+  and only from a service with the role for it.
+- **Tokens:** only `auth` checks them: signature, issuer, audience, expiry and
+  type. `AUTH_MODE=none` stays impossible in production.
+- **Input:** everything from outside is untrusted, answers of other services
+  included. Check type, length and range, refuse unknown fields in requests, and
+  limit the size of every body, upload and list.
+- **SQL:** values are always parameters (`$1`), never put into the text of a
+  query. A name that can't be a parameter, such as a sort column, comes from a
+  fixed list in the code.
+- **Calls to others:** never call an address that came from a request. Never set
+  `InsecureSkipVerify`. Outside local development, connections use TLS.
+- **Limits:** every server, request, query and outgoing call has a timeout.
+  Whatever costs much or can be guessed also has a limit on how often it is
+  called.
+- **Answers:** return only the fields the caller may see. Errors never show SQL,
+  stack traces or internal addresses.
+- **Secrets and personal data:** never in the repository, an image or a log, and
+  secrets never in an address. Production secrets come from the environment.
+- **Rights:** a service, its database user and its Keycloak client have only the
+  rights they need. Containers don't run as root.
+- **Cryptography:** use the standard library, and `crypto/rand` for anything
+  that must not be guessed. Compare secrets in constant time. Never invent an
+  algorithm.
+- **Dependencies:** add one only when it is needed and maintained. `go.sum`
+  stays committed.
+- **Checks:** never disable or skip a security check to make something pass. Fix
+  the cause.
+
+Every address that needs sign-in has tests that refuse a caller without a token,
+with the wrong role and, where data belongs to a person, a caller who asks for
+someone else's.
+
+Before a change is finished, read its diff once as an attacker would, and run
+in the folder of each changed service:
+
+```bash
+go vet ./...
+```
+
+```bash
+go test -race ./...
+```
+
+```bash
+go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+```
+
+A vulnerability found on the way, also outside the task, is always reported to
+the owner. Never publish its details in an open issue or pull request before it
+is fixed.
+
 ## Every service has the same structure
 
 - Every folder in the root is a service and has the structure below, old or
@@ -151,4 +217,7 @@ it together with `api/openapi.yaml`.
 - Settings, stopping and logs: [twelve-factor app](https://12factor.net).
 - Health checks:
   [Kubernetes probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/).
+- Security: [OWASP API Security Top 10](https://owasp.org/API-Security/editions/2023/en/0x11-t10/),
+  [Go security best practices](https://go.dev/doc/security/best-practices) and
+  [avoiding SQL injection](https://go.dev/doc/database/sql-injection).
 - The mirrored tests are our own choice.
