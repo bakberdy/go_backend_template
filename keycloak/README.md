@@ -84,7 +84,8 @@ the sign-in.
 - **After an e-mail change** the person returns to the app by themselves. The
   new address counts once the link in the new mailbox is opened. Until then the
   old one stays valid, but a new sign-in stops at the page "Update email".
-  Entering the old address there cancels the change.
+  Entering the old address there cancels the change. The link works for 1 hour;
+  after that, the same page sends a new one.
 - **In the same browser** the link of a registration or a forgotten password
   leads back to the app with a code, if the app still waits for it. If the
   person closed the app's page, or that page returned the error
