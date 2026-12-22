@@ -1,0 +1,287 @@
+openapi: 3.1.0
+info:
+  title: User group service
+  version: 1.0.0
+  description: >
+    Addresses under /admin are for people, addresses under /internal are for
+    other services. Every error has the Error shape.
+servers:
+  - url: http://127.0.0.1:8081
+security: [{ token: [] }]
+paths:
+  /admin/groups:
+    get:
+      summary: List groups
+      parameters:
+        - { name: archived, in: query, schema: { type: boolean, default: false } }
+        - { name: search, in: query, description: Part of the key or name, schema: { type: string } }
+      responses:
+        "200":
+          description: Groups sorted by key
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups]
+                properties:
+                  groups: { type: array, items: { $ref: "#/components/schemas/Group" } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Create a group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key, name]
+              properties:
+                key: { type: string, maxLength: 64, pattern: "^[a-z][a-z0-9]*(_[a-z0-9]+)*$" }
+                name: { type: string, minLength: 1, maxLength: 100 }
+                description: { type: string, maxLength: 1000 }
+      responses:
+        "201": { $ref: "#/components/responses/Group" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/groups/{key}:
+    parameters: [{ $ref: "#/components/parameters/Key" }]
+    get:
+      summary: Get a group
+      responses:
+        "200": { $ref: "#/components/responses/Group" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      summary: Change the name and description
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                description: { type: string, maxLength: 1000, description: Left out means empty }
+      responses:
+        "200": { $ref: "#/components/responses/Group" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/groups/{key}/archive:
+    parameters: [{ $ref: "#/components/parameters/Key" }]
+    post:
+      summary: Archive a group
+      responses:
+        "200": { $ref: "#/components/responses/Group" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/groups/{key}/history:
+    parameters: [{ $ref: "#/components/parameters/Key" }]
+    get:
+      summary: The last 100 events of a group, newest first
+      responses:
+        "200":
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      required: [action, actor, created_at]
+                      properties:
+                        action: { type: string, enum: [created, updated, archived, members_changed, members_downloaded] }
+                        actor: { $ref: "#/components/schemas/Actor" }
+                        created_at: { type: string, format: date-time }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/groups/{key}/imports:
+    parameters: [{ $ref: "#/components/parameters/Key" }]
+    get:
+      summary: The last 100 imports of a group, newest first
+      responses:
+        "200":
+          description: Imports
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [imports]
+                properties:
+                  imports: { type: array, items: { $ref: "#/components/schemas/Import" } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Upload a member file and get a preview
+      parameters:
+        - { name: mode, in: query, required: true, schema: { type: string, enum: [add, remove, replace] } }
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema: { type: string }
+            example: "user-1\nuser-2\n"
+      responses:
+        "201": { $ref: "#/components/responses/Import" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/groups/{key}/imports/{id}/confirm:
+    parameters:
+      - $ref: "#/components/parameters/Key"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Apply an uploaded file
+      responses:
+        "200": { $ref: "#/components/responses/Import" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/groups/{key}/members.txt:
+    parameters: [{ $ref: "#/components/parameters/Key" }]
+    get:
+      summary: Download the members, one user ID per line
+      responses:
+        "200":
+          description: The file
+          content:
+            text/plain:
+              schema: { type: string }
+        default: { $ref: "#/components/responses/Error" }
+  /internal/groups/{key}:
+    parameters: [{ $ref: "#/components/parameters/Key" }]
+    get:
+      summary: Check that an active group exists
+      responses:
+        "200":
+          description: The group
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key, name, member_count, revision]
+                properties:
+                  key: { type: string }
+                  name: { type: string }
+                  member_count: { type: integer }
+                  revision: { type: integer, description: Grows when the members change }
+        default: { $ref: "#/components/responses/Error" }
+  /internal/groups/{key}/members:
+    parameters: [{ $ref: "#/components/parameters/Key" }]
+    get:
+      summary: Read the members page by page
+      parameters:
+        - { name: cursor, in: query, description: next_cursor of the previous page, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1000 } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user_ids, next_cursor]
+                properties:
+                  user_ids: { type: array, items: { type: string } }
+                  next_cursor: { type: string, description: Empty on the last page }
+        default: { $ref: "#/components/responses/Error" }
+  /internal/users/{userID}/groups:
+    parameters:
+      - { name: userID, in: path, required: true, description: URL-encoded, schema: { type: string, maxLength: 128 } }
+    get:
+      summary: The active groups of a user
+      responses:
+        "200":
+          description: Group keys; empty for an unknown user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups]
+                properties:
+                  groups: { type: array, items: { type: string } }
+        default: { $ref: "#/components/responses/Error" }
+  /healthz:
+    get:
+      summary: The process runs
+      security: []
+      responses:
+        "204": { description: Yes }
+  /readyz:
+    get:
+      summary: The service can answer requests
+      security: []
+      responses:
+        "204": { description: Yes }
+        "503": { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    token: { type: http, scheme: bearer, bearerFormat: JWT, description: Access token of the staff realm }
+  parameters:
+    Key: { name: key, in: path, required: true, schema: { type: string } }
+  responses:
+    Group:
+      description: The group
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Group" }
+    Import:
+      description: The import
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Import" }
+    Error:
+      description: >
+        400 bad request, 401 not signed in, 403 not allowed, 404 not found,
+        409 conflict, 413 too large, 415 wrong type, 422 wrong fields or file,
+        503 sign-in can't be checked
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Group:
+      type: object
+      required: [key, name, description, archived, member_count, revision, created_at, updated_at]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        description: { type: string }
+        archived: { type: boolean }
+        member_count: { type: integer }
+        revision: { type: integer, description: Grows when the members change }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    Actor:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+    Import:
+      type: object
+      required: [id, group_key, mode, status, file_ids, added, removed, unchanged, created_by, created_at, confirmed_at]
+      properties:
+        id: { type: string, format: uuid }
+        group_key: { type: string }
+        mode: { type: string, enum: [add, remove, replace] }
+        status: { type: string, enum: [pending, confirmed] }
+        file_ids: { type: integer, description: Different user IDs in the file }
+        added: { type: integer }
+        removed: { type: integer }
+        unchanged: { type: integer, description: Current members that stay }
+        created_by: { $ref: "#/components/schemas/Actor" }
+        created_at: { type: string, format: date-time }
+        confirmed_at: { type: [string, "null"], format: date-time }
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, examples: [group_not_found] }
+        message: { type: string }
+        fields: { type: object, additionalProperties: { type: string } }
+        lines:
+          type: array
+          description: The first 100 wrong lines of a member file
+          items:
+            type: object
+            required: [line, reason]
+            properties:
+              line: { type: integer }
+              reason: { type: string }
+        invalid_lines: { type: integer, description: All wrong lines }

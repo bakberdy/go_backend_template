@@ -1,0 +1,152 @@
+# Rules
+
+This repository holds independent Go services and the settings of Keycloak,
+where people and services sign in.
+
+After adding, moving or renaming a file, or changing an import, run:
+
+```bash
+go run tools/check_structure.go
+```
+
+## Every service has the same structure
+
+- Every folder in the root is a service and has the structure below, old or
+  new.
+- `keycloak` is the only exception: it is a finished product, so its folder
+  holds only settings. `tools` holds the check.
+- If a service needs something that has no place here, change the structure of
+  all services, together with this file and the check. Never make a second
+  exception.
+
+The structure, with `user-group-service` as the example:
+
+```text
+user-group-service/
+  cmd/server/main.go   starts the program, nothing else
+  internal/
+    app/               app.go creates all parts and passes them on; background jobs
+    group/             business rules: service.go, store.go, errors.go, a file per topic
+    httpapi/           router.go, middleware.go, health.go, errors.go, json.go, handlers
+    postgres/          store.go, migrate.go, migrations/, queries
+    auth/              who is calling: auth.go, keycloak.go, noauth.go
+    config/            config.go: the settings
+  test/                mirrors internal/
+    support/           helpers and fakes
+    load/              load test, if the service needs one
+  api/openapi.yaml     every request and answer
+  docs/design.md       rules and decisions of the service
+  README.md            how to run and test the service
+  Dockerfile  .dockerignore  docker-compose.yml  go.mod  go.sum
+```
+
+### Names
+
+- The folder, the module in `go.mod` and the client in Keycloak have the same
+  name, and it ends with `-service`.
+- The package with the business rules has the last word before `-service`:
+  `group` in `user-group-service`, `toggle` in `feature-toggle-service`.
+- Each system that a service calls has its own package,
+  `internal/<system>client`. For example, `usergroupclient` calls
+  `user-group-service`.
+- There are no other packages. Names such as `util`, `common` or `model` don't
+  say what is inside.
+
+### Imports
+
+A request goes from `httpapi` to the business rules, and from there to
+`postgres`.
+
+| Package | May import from its own service | Uses HTTP | Uses SQL |
+| --- | --- | --- | --- |
+| `cmd/server` | `app` | no | no |
+| `app` | every package | yes | yes |
+| `httpapi` | business rules, `auth` | yes | no |
+| `postgres` | business rules | no | yes |
+| `<system>client` | business rules | yes | no |
+| `auth` | nothing | yes | no |
+| `config` | nothing | no | no |
+| business rules | nothing | no | no |
+
+What the business rules need from outside is an interface in their own package,
+such as `group.Store`. `postgres` or a client implements it.
+
+### Files
+
+A topic has the same file name in every package:
+
+| File | Holds |
+| --- | --- |
+| `group/imports.go` | Business rules of imports |
+| `postgres/imports.go` | Queries |
+| `httpapi/admin_imports.go` | Addresses under `/admin`, for people |
+| `httpapi/internal_imports.go` | Addresses under `/internal`, for other services |
+| `httpapi/app_imports.go` | All other addresses, for the apps |
+
+`httpapi/router.go` lists every address with the roles that may use it. Change
+it together with `api/openapi.yaml`.
+
+### Tests
+
+- The test of `internal/group/imports.go` is `test/group/imports_test.go`. No
+  test stands next to the code. Most Go projects do that; this one doesn't, on
+  purpose.
+- Every file that does something has a test. A file that only declares things,
+  such as `group/store.go`, needs none.
+- Business rules are tested without a database, queries with a real PostgreSQL.
+
+## Services are independent
+
+- A service never imports another one, and they share no code.
+- Each has its own database and database user. Others get its data only over
+  HTTP, through `/internal`.
+- These files are copies: the text is the same in every service, apart from the
+  service's name. Change them in all services at once. What only one service
+  needs goes into another file.
+  - `auth/keycloak.go`
+  - `httpapi/middleware.go`, `httpapi/health.go`, `httpapi/json.go`
+  - `postgres/migrate.go`
+- The same job is done with the same library: `pgx` for PostgreSQL, `go-oidc`
+  for sign-in tokens, the standard library for the rest. Another library needs
+  a reason in `docs/design.md`.
+
+## Every service behaves the same
+
+- **Settings** are environment variables, read only in `config` and listed in
+  the service's `README.md`. The same setting has the same name everywhere. No
+  real secret is in the repository: the passwords in `docker-compose.yml` and in
+  the realms are for local use.
+- **Database changes** are new files in `postgres/migrations`, which run at the
+  start. Never edit one that has already run.
+- **Health:** `/healthz` says that the program runs, `/readyz` that it also
+  reaches its database.
+- **Stopping:** on `SIGTERM` it finishes the running requests first.
+- **Logs** are JSON lines on standard output, without user IDs.
+- **Errors** are returned or logged, never both. `httpapi/errors.go` turns them
+  into answers with a `code` and a `message`.
+
+## A new service
+
+1. Copy `user-group-service` under the new name, and replace the name inside.
+2. Replace the topics: business rules, queries, migrations, addresses, roles,
+   tests, `api` and `docs`.
+3. Take the next free ports: services use 8081, 8082 and so on, their databases
+   5441, 5442 and so on.
+4. Add its client and roles to
+   [Keycloak](keycloak/README.md#change-the-realms).
+5. Add it to the table in [`README.md`](README.md) and run the check.
+
+## Where these rules come from
+
+- Folders: [Go, server project](https://go.dev/doc/modules/layout#server-project).
+- Package names: [Go blog](https://go.dev/blog/package-names) and
+  [Google's Go style guide](https://google.github.io/styleguide/go/best-practices#util-packages).
+- Interfaces: [Go code review comments](https://go.dev/wiki/CodeReviewComments#interfaces).
+- Copying a working service:
+  [service template](https://microservices.io/patterns/service-template.html).
+- Separate databases:
+  [database per service](https://microservices.io/patterns/data/database-per-service.html).
+- Settings, stopping and logs: [twelve-factor app](https://12factor.net).
+- Health checks:
+  [Kubernetes probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/).
+- The mirrored tests are our own choice.

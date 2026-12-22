@@ -1,0 +1,29 @@
+# Local development only: sign-in is off, so the ports open only on this computer.
+services:
+  database:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: usergroup
+      POSTGRES_PASSWORD: usergroup
+      POSTGRES_DB: usergroup
+    ports: ["127.0.0.1:5441:5432"]
+    volumes: ["data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U usergroup -h 127.0.0.1"]
+      interval: 2s
+      retries: 30
+
+  service:
+    profiles: ["service"]
+    build: .
+    depends_on:
+      database: { condition: service_healthy }
+    environment:
+      ENVIRONMENT: development
+      AUTH_MODE: none
+      HTTP_ADDR: ":8081"
+      DATABASE_URL: postgres://usergroup:usergroup@database:5432/usergroup
+    ports: ["127.0.0.1:8081:8081"]
+
+volumes:
+  data:

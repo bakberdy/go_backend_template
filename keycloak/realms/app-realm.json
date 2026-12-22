@@ -1,0 +1,50 @@
+{
+  "realm": "app",
+  "displayName": "App users",
+  "enabled": true,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "resetPasswordAllowed": false,
+  "clients": [
+    {
+      "clientId": "mobile-app",
+      "name": "Mobile app",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "com.example.app:/oauth2redirect"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "com.example.app:/oauth2redirect"
+      }
+    },
+    {
+      "clientId": "local-cli",
+      "name": "Local development only: gets tokens with a user name and password",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "customer@example.com",
+      "enabled": true,
+      "email": "customer@example.com",
+      "emailVerified": true,
+      "firstName": "Clara",
+      "lastName": "Test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "local-password",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

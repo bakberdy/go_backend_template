@@ -1,0 +1,141 @@
+{
+  "realm": "staff",
+  "displayName": "Staff and services",
+  "enabled": true,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "clients": [
+    {
+      "clientId": "user-group-service",
+      "name": "User group service",
+      "bearerOnly": true
+    },
+    {
+      "clientId": "admin-panel",
+      "name": "Admin panel",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3000/*"
+      }
+    },
+    {
+      "clientId": "feature-toggle-service",
+      "name": "Feature toggle service",
+      "secret": "local-secret",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    },
+    {
+      "clientId": "local-cli",
+      "name": "Local development only: gets tokens with a user name and password",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true
+    }
+  ],
+  "roles": {
+    "client": {
+      "user-group-service": [
+        {
+          "name": "viewer",
+          "description": "See groups, imports and history"
+        },
+        {
+          "name": "editor",
+          "description": "Also download members; make changes in development"
+        },
+        {
+          "name": "publisher",
+          "description": "Also make changes in production"
+        },
+        {
+          "name": "group-reader",
+          "description": "Use the internal API. For services only"
+        }
+      ]
+    }
+  },
+  "users": [
+    {
+      "username": "viewer",
+      "enabled": true,
+      "email": "viewer@example.com",
+      "emailVerified": true,
+      "firstName": "Vera",
+      "lastName": "Test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "local-password",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "user-group-service": [
+          "viewer"
+        ]
+      }
+    },
+    {
+      "username": "editor",
+      "enabled": true,
+      "email": "editor@example.com",
+      "emailVerified": true,
+      "firstName": "Egor",
+      "lastName": "Test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "local-password",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "user-group-service": [
+          "editor"
+        ]
+      }
+    },
+    {
+      "username": "publisher",
+      "enabled": true,
+      "email": "publisher@example.com",
+      "emailVerified": true,
+      "firstName": "Petra",
+      "lastName": "Test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "local-password",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "user-group-service": [
+          "publisher"
+        ]
+      }
+    },
+    {
+      "username": "service-account-feature-toggle-service",
+      "enabled": true,
+      "serviceAccountClientId": "feature-toggle-service",
+      "clientRoles": {
+        "user-group-service": [
+          "group-reader"
+        ]
+      }
+    }
+  ]
+}

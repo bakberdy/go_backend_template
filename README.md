@@ -1,0 +1,19 @@
+# Go backend template
+
+Independent backend services for new products. Each folder is a complete
+service with its own Go module, database, configuration and documentation. A
+service never imports another one or reads its database: they talk only over
+HTTP, through `/internal/...` addresses.
+
+| Service | Job | State |
+| --- | --- | --- |
+| [`user-group-service`](user-group-service/README.md) | Named groups of user IDs, for feature toggles, pushes and others | Built |
+| `feature-toggle-service` | Feature toggles with rules | Next |
+| [`keycloak`](keycloak/README.md) | Sign-in of people and services | Development setup |
+
+Every service has the same structure. [`AGENTS.md`](AGENTS.md) describes it,
+together with the steps to add a new one. Keycloak is the only exception: it is
+a finished product, so its folder holds only settings.
+
+A service can also run without Keycloak (`AUTH_MODE=none`), but only in
+development.

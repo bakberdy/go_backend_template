@@ -1,0 +1,61 @@
+# Design
+
+## Rules
+
+**Groups.** The key is `snake_case` and never changes, because other services
+store it. A group is archived, not deleted; its key stays taken. For other
+services an archived group doesn't exist.
+
+**Member file.** UTF-8 text, one user ID per line, at most 50 MB and 1,000,000
+IDs. Empty lines, spaces around an ID and repeated IDs are fine. An ID is any
+text up to 128 characters without spaces. One wrong line refuses the whole
+file; the answer lists the first 100 wrong lines.
+
+**Import.** An upload changes nothing. It answers with a preview: how many
+members would be added, removed and kept. Confirming applies it completely or
+not at all.
+
+- `add` adds the IDs, `remove` removes them, `replace` makes the group equal to
+  the file.
+- If the members changed after the preview, confirming fails with `409` and the
+  file must be uploaded again.
+- An import that nobody confirms in 24 hours is deleted.
+
+**Download.** The file has the format of an upload, so it can be edited and
+uploaded back. The history records who downloaded it.
+
+## Roles
+
+| Role | May |
+| --- | --- |
+| `viewer` | See groups, imports and history |
+| `editor` | Also download members; make changes in development only |
+| `publisher` | Also make changes in production |
+| `group-reader` | Use the internal API. For services |
+
+`AUTH_MODE=none` gives every request all roles.
+
+## Large files
+
+An upload is checked line by line into a temporary file and then copied to
+PostgreSQL, so memory use doesn't depend on its size. The container needs a
+writable `/tmp`.
+
+## Sign-in
+
+The service checks each access token by itself: signature, issuer, audience
+(`user-group-service`), expiry and type. It reads the roles from
+`resource_access.user-group-service.roles`.
+
+- It downloads Keycloak's public keys at the first request and keeps them.
+  While Keycloak is down, tokens signed with known keys still work; if the keys
+  can't be loaded, the answer is `503`, not `401`.
+- A role that is taken away stays in the tokens already given, for at most 5
+  minutes.
+- Another way to sign in is another `Authenticator` in `internal/auth`, chosen
+  in `internal/app/app.go`.
+
+## Not built yet
+
+Metrics, groups based on rules, undoing an import, and calls from a browser page
+of another address (CORS), which the admin panel will need.
