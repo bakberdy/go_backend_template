@@ -23,9 +23,22 @@ func (a *api) handle(h handler) http.Handler {
 	})
 }
 
+// requireRole lets a caller in who has at least one of roles.
 func (a *api) requireRole(roles []string, next http.Handler) http.Handler {
+	return a.signIn(a.auth, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !auth.CallerFrom(r.Context()).HasAny(roles...) {
+			writeError(w, http.StatusForbidden, errorBody{Code: "forbidden", Message: "Your role doesn't allow this."})
+			return
+		}
+		next.ServeHTTP(w, r)
+	}))
+}
+
+// signIn puts the caller into the context of the request, or refuses the
+// request when authenticator doesn't accept it.
+func (a *api) signIn(authenticator auth.Authenticator, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		caller, err := a.auth.Authenticate(r)
+		caller, err := authenticator.Authenticate(r)
 		if err != nil {
 			id := w.Header().Get("X-Request-ID")
 			if !errors.Is(err, auth.ErrUnauthenticated) {
@@ -36,10 +49,6 @@ func (a *api) requireRole(roles []string, next http.Handler) http.Handler {
 			a.logger.InfoContext(r.Context(), "not signed in", "request_id", id, "reason", err)
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			writeError(w, http.StatusUnauthorized, errorBody{Code: "unauthenticated", Message: "Sign in first."})
-			return
-		}
-		if !caller.HasAny(roles...) {
-			writeError(w, http.StatusForbidden, errorBody{Code: "forbidden", Message: "Your role doesn't allow this."})
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(auth.WithCaller(r.Context(), caller)))

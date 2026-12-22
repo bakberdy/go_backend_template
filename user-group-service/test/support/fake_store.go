@@ -17,9 +17,10 @@ type FakeStore struct {
 	MemberIDs []string    // its members, sorted
 	Err       error       // what ListGroups and WriteMembers return
 
-	Saved     *group.Group // what the last create or update was given
-	Uploaded  *string      // the file that the last import was given
-	NotBefore time.Time    // the age limit that the last confirmation or cleanup was given
+	Saved     *group.Group        // what the last create or update was given
+	Uploaded  *string             // the file that the last import was given
+	NotBefore time.Time           // the age limit that the last confirmation or cleanup was given
+	Uses      map[string][]string // what the last change of uses was given, as groups by item
 }
 
 var _ group.Store = (*FakeStore)(nil)
@@ -94,4 +95,14 @@ func (s *FakeStore) WriteMembers(_ context.Context, _ string, w io.Writer, _ gro
 
 func (s *FakeStore) History(context.Context, string) ([]group.Event, error) {
 	return []group.Event{{Action: group.ActionCreated}}, nil
+}
+
+func (s *FakeStore) AddUses(_ context.Context, _, item string, keys []string) error {
+	s.Uses = map[string][]string{item: keys}
+	return nil
+}
+
+func (s *FakeStore) ReplaceUses(_ context.Context, _ string, uses map[string][]string) ([]string, error) {
+	s.Uses = uses
+	return nil, nil
 }

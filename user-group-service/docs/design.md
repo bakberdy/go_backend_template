@@ -24,6 +24,22 @@ not at all.
 **Download.** The file has the format of an upload, so it can be edited and
 uploaded back. The history records who downloaded it.
 
+**Uses.** Another service tells which of its items use which groups, for example
+which feature toggle has a rule with the group. A group in use can't be
+archived, because a rule such as "blocked users: off" would silently stop
+working. The answer lists what uses the group.
+
+- Adding the uses of an item removes none. If one of the groups is unknown or
+  archived, nothing is added.
+- The complete list of a service replaces everything it used before. Here
+  unknown and archived groups are left out and named in the answer, so that one
+  of them doesn't leave all others unprotected.
+- The token says which service it is (`azp`), never the request.
+- This service calls no other one. A service that is switched off for good
+  sends an empty list first, or its groups can never be archived.
+- Adding a use and archiving lock the same row of `groups`, so neither can miss
+  the other. Adding a use doesn't wait for a running import.
+
 ## Roles
 
 | Role | May |
@@ -50,6 +66,8 @@ The service checks each access token by itself: signature, issuer, audience
 - It downloads Keycloak's public keys at the first request and keeps them.
   While Keycloak is down, tokens signed with known keys still work; if the keys
   can't be loaded, the answer is `503`, not `401`.
+- A token with an unknown key makes it download the keys again, but at most once
+  a second, so that wrong tokens can't overload Keycloak.
 - A role that is taken away stays in the tokens already given, for at most 5
   minutes.
 - Another way to sign in is another `Authenticator` in `internal/auth`, chosen

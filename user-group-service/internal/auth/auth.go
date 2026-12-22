@@ -25,9 +25,12 @@ var (
 
 // Caller is the person or service behind a request.
 type Caller struct {
-	ID    string
-	Name  string
-	Roles []string
+	ID   string
+	Name string
+	// Client is the application that got the token: the calling service, or the
+	// app or admin panel that a person uses.
+	Client string
+	Roles  []string
 }
 
 // HasAny reports whether the caller has at least one of roles.

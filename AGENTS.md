@@ -48,7 +48,8 @@ user-group-service/
   `group` in `user-group-service`, `toggle` in `feature-toggle-service`.
 - Each system that a service calls has its own package,
   `internal/<system>client`. For example, `usergroupclient` calls
-  `user-group-service`.
+  `user-group-service`. It sends the token of the service itself, from
+  `auth/service_token.go`, never that of a user.
 - There are no other packages. Names such as `util`, `common` or `model` don't
   say what is inside.
 
@@ -103,12 +104,12 @@ it together with `api/openapi.yaml`.
 - These files are copies: the text is the same in every service, apart from the
   service's name. Change them in all services at once. What only one service
   needs goes into another file.
-  - `auth/keycloak.go`
+  - `auth/keycloak.go`, and `auth/service_token.go` in services that call others
   - `httpapi/middleware.go`, `httpapi/health.go`, `httpapi/json.go`
   - `postgres/migrate.go`
 - The same job is done with the same library: `pgx` for PostgreSQL, `go-oidc`
-  for sign-in tokens, the standard library for the rest. Another library needs
-  a reason in `docs/design.md`.
+  for sign-in tokens, `oauth2` for the token of the service itself, the standard
+  library for the rest. Another library needs a reason in `docs/design.md`.
 
 ## Every service behaves the same
 
@@ -118,8 +119,9 @@ it together with `api/openapi.yaml`.
   the realms are for local use.
 - **Database changes** are new files in `postgres/migrations`, which run at the
   start. Never edit one that has already run.
-- **Health:** `/healthz` says that the program runs, `/readyz` that it also
-  reaches its database.
+- **Health:** `/healthz` says that the program runs, `/readyz` that it can also
+  do its work. That needs the database, unless `docs/design.md` says how the
+  service answers without it.
 - **Stopping:** on `SIGTERM` it finishes the running requests first.
 - **Logs** are JSON lines on standard output, without user IDs.
 - **Errors** are returned or logged, never both. `httpapi/errors.go` turns them

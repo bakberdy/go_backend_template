@@ -74,6 +74,7 @@ func (s *Service) Update(ctx context.Context, key, name, description string, by 
 	return s.store.UpdateGroup(ctx, Group{Key: key, Name: name, Description: description}, by)
 }
 
+// Archive returns an InUseError while another service uses the group.
 func (s *Service) Archive(ctx context.Context, key string, by Actor) (Group, error) {
 	if _, err := s.editable(ctx, key); err != nil {
 		return Group{}, err
@@ -91,8 +92,12 @@ func (s *Service) editable(ctx context.Context, key string) (Group, error) {
 
 var keyPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
 
+func validKey(key string) bool {
+	return len(key) <= maxKeyLength && keyPattern.MatchString(key)
+}
+
 func validateKey(key string, problems ValidationError) {
-	if len(key) > maxKeyLength || !keyPattern.MatchString(key) {
+	if !validKey(key) {
 		problems["key"] = "Must be snake_case, start with a letter and have at most 64 characters."
 	}
 }

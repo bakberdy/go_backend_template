@@ -41,9 +41,11 @@ const (
 		test test/app test/RULES test/httpapi test/postgres test/auth test/config
 		test/support test/load`
 
-	// copies have the same text in every service, apart from the service's name.
+	// copies have the same text in every service that has them, apart from the
+	// service's name.
 	copies = `
-		internal/auth/keycloak.go internal/httpapi/middleware.go
+		internal/auth/keycloak.go internal/auth/service_token.go
+		internal/httpapi/middleware.go
 		internal/httpapi/health.go internal/httpapi/json.go
 		internal/postgres/migrate.go`
 )
@@ -292,7 +294,7 @@ func compareCopies(services []string) (problems []string) {
 		for _, name := range services {
 			content, err := os.ReadFile(path.Join(name, file))
 			if err != nil {
-				continue // reported as missing
+				continue // reported as missing if every service needs it
 			}
 			copied := strings.ReplaceAll(string(content), name, "NAME")
 			if first == "" {

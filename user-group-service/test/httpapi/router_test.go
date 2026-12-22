@@ -50,6 +50,8 @@ func TestRoles(t *testing.T) {
 			{"GET", "/internal/groups/testers", services},
 			{"GET", "/internal/groups/testers/members", services},
 			{"GET", "/internal/users/user-1/groups", services},
+			{"POST", "/internal/group-uses", services},
+			{"PUT", "/internal/group-uses", services},
 		} {
 			for _, role := range []string{"viewer", "editor", "publisher", "group-reader", "stranger", ""} {
 				api.Roles = role

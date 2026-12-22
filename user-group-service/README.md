@@ -2,6 +2,7 @@
 
 Keeps named groups of user IDs. People fill a group by uploading a text file;
 other services ask which groups a user is in, or read the members of a group.
+They also tell which groups they use, and such a group can't be archived.
 
 ## Run it
 
@@ -54,7 +55,7 @@ the service refuses to start that way in production.
 
 ## Structure
 
-Every service here has the [same structure](../AGENTS.md). This one has four
+Every service here has the [same structure](../AGENTS.md). This one has five
 topics:
 
 | Topic | Rules: `group/` | Database: `postgres/` | People: `httpapi/` | Services: `httpapi/` |
@@ -63,6 +64,7 @@ topics:
 | Imports | `imports.go`, `member_file.go` | `imports.go` | `admin_imports.go` | |
 | Members | `members.go` | `members.go` | `admin_members.go` | `internal_members.go` |
 | History | `history.go` | `history.go` | `admin_history.go` | |
+| Uses | `uses.go` | `uses.go` | | `internal_uses.go` |
 
 Every hour `app/cleanup.go` deletes the imports that nobody confirmed.
 

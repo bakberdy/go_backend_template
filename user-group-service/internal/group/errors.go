@@ -1,6 +1,9 @@
 package group
 
-import "errors"
+import (
+	"errors"
+	"strings"
+)
 
 var (
 	ErrNotFound        = errors.New("group not found")
@@ -19,3 +22,13 @@ var (
 type ValidationError map[string]string
 
 func (ValidationError) Error() string { return "validation failed" }
+
+// InUseError lists what still uses a group, up to the first 100.
+type InUseError []Use
+
+func (InUseError) Error() string { return "group is in use" }
+
+// UnknownGroupsError lists the keys of groups that don't exist or are archived.
+type UnknownGroupsError []string
+
+func (e UnknownGroupsError) Error() string { return "unknown groups: " + strings.Join(e, ", ") }

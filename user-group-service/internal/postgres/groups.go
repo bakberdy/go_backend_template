@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -55,9 +56,21 @@ func (s *Store) UpdateGroup(ctx context.Context, g group.Group, by group.Actor) 
 
 func (s *Store) ArchiveGroup(ctx context.Context, key string, by group.Actor) (archived group.Group, err error) {
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		rows, _ := tx.Query(ctx, `UPDATE groups SET archived = true, updated_at = now()
-			WHERE key = $1 AND NOT archived RETURNING `+groupColumns, key)
-		if archived, err = oneActiveGroup(rows); err != nil {
+		// AddUses locks the same row. The uses are read by a query of their own
+		// after the lock, because only a new query sees what was saved while this
+		// one waited.
+		rows, _ := tx.Query(ctx, `SELECT `+groupColumns+` FROM groups WHERE key = $1 AND NOT archived FOR UPDATE`, key)
+		if _, err := oneActiveGroup(rows); err != nil {
+			return err
+		}
+		if uses, err := usesOf(ctx, tx, key); err != nil {
+			return fmt.Errorf("read uses: %w", err)
+		} else if len(uses) > 0 {
+			return group.InUseError(uses)
+		}
+		rows, _ = tx.Query(ctx, `UPDATE groups SET archived = true, updated_at = now()
+			WHERE key = $1 RETURNING `+groupColumns, key)
+		if archived, err = oneGroup(rows); err != nil {
 			return err
 		}
 		return addEvent(ctx, tx, key, group.ActionArchived, by)

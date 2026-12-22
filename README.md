@@ -8,8 +8,8 @@ HTTP, through `/internal/...` addresses.
 | Service | Job | State |
 | --- | --- | --- |
 | [`user-group-service`](user-group-service/README.md) | Named groups of user IDs, for feature toggles, pushes and others | Built |
-| `feature-toggle-service` | Feature toggles with rules | Next |
-| [`keycloak`](keycloak/README.md) | Sign-in of people and services | Development setup |
+| [`feature-toggle-service`](feature-toggle-service/README.md) | Features switched on and off by rules, without an app release | Built |
+| [`keycloak`](keycloak/README.md) | Sign-in of people, services and app users | Development setup |
 
 Every service has the same structure. [`AGENTS.md`](AGENTS.md) describes it,
 together with the steps to add a new one. Keycloak is the only exception: it is

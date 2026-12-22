@@ -9,7 +9,7 @@ import (
 
 func TestNoAuthGivesEveryRole(t *testing.T) {
 	caller, err := auth.NoAuth{}.Authenticate(httptest.NewRequest("GET", "/", nil))
-	if err != nil || caller.ID == "" || caller.Name == "" {
+	if err != nil || caller.ID == "" || caller.Name == "" || caller.Client == "" {
 		t.Fatalf("caller = %+v, error %v", caller, err)
 	}
 	for _, role := range []string{auth.RoleViewer, auth.RoleEditor, auth.RolePublisher, auth.RoleGroupReader} {

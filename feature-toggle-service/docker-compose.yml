@@ -1,0 +1,31 @@
+# Local development only: sign-in is off, so the ports open only on this computer.
+services:
+  database:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: featuretoggle
+      POSTGRES_PASSWORD: featuretoggle
+      POSTGRES_DB: featuretoggle
+    ports: ["127.0.0.1:5442:5432"]
+    volumes: ["data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U featuretoggle -h 127.0.0.1"]
+      interval: 2s
+      retries: 30
+
+  service:
+    profiles: ["service"]
+    build: .
+    depends_on:
+      database: { condition: service_healthy }
+    environment:
+      ENVIRONMENT: development
+      AUTH_MODE: none
+      HTTP_ADDR: ":8082"
+      DATABASE_URL: postgres://featuretoggle:featuretoggle@database:5432/featuretoggle
+      # Outside this file, on the same computer.
+      USER_GROUP_SERVICE_URL: http://host.docker.internal:8081
+    ports: ["127.0.0.1:8082:8082"]
+
+volumes:
+  data:

@@ -101,8 +101,10 @@ func (s *Store) ConfirmImport(ctx context.Context, key, id string, notBefore tim
 			return group.ErrImportNotFound
 		}
 
+		// FOR NO KEY UPDATE keeps out other imports and archiving. AddUses doesn't
+		// have to wait for it: a large import would stop changes in other services.
 		var revision int64
-		err := tx.QueryRow(ctx, `SELECT revision FROM groups WHERE key = $1 AND NOT archived FOR UPDATE`, key).Scan(&revision)
+		err := tx.QueryRow(ctx, `SELECT revision FROM groups WHERE key = $1 AND NOT archived FOR NO KEY UPDATE`, key).Scan(&revision)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return group.ErrArchived
 		} else if err != nil {

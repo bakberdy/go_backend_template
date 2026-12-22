@@ -61,6 +61,8 @@ func New(o Options) http.Handler {
 	handle("GET /internal/groups/{key}", services, a.internalGroup)
 	handle("GET /internal/groups/{key}/members", services, a.internalMembers)
 	handle("GET /internal/users/{userID}/groups", services, a.internalUserGroups)
+	handle("POST /internal/group-uses", services, a.addGroupUses)
+	handle("PUT /internal/group-uses", services, a.replaceGroupUses)
 
 	mux.HandleFunc("GET /healthz", a.healthz)
 	mux.HandleFunc("GET /readyz", a.readyz)
