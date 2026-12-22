@@ -37,6 +37,34 @@ The test users `viewer`, `editor` and `publisher` (realm `staff`) and
 `customer@example.com` (realm `app`) are in [`realms/`](realms), with their
 password.
 
+## The mobile app
+
+`mobile-app` is set up for the
+[Flutter template](https://github.com/bakberdy/flutter_project_template): it
+signs people in on Keycloak's page in the browser (authorization code with
+PKCE).
+
+- **Redirect addresses** are the app's bundle ids, one for each flavor:
+  `com.acme.app:/oauth2redirect` and
+  `com.acme.app.development:/oauth2redirect`. An app under another bundle id
+  puts its own in `realms/app-realm.json`, as redirect and as post-logout
+  redirect addresses (`##` separates them there).
+- **Staying signed in** needs the realm role `offline_access`. New accounts get
+  it. A user added to a realm file needs `"realmRoles": ["default-roles-app"]`,
+  or the app cannot sign them in.
+- **`created_at`** in the user info is when the account was created, in
+  milliseconds.
+
+In the app's `config/env/client/config.development.json`:
+
+```json
+"OIDC_ISSUER": "http://localhost:8180/realms/app",
+"OIDC_CLIENT_ID": "mobile-app"
+```
+
+On an Android emulator or device, forward the port first:
+`adb reverse tcp:8180 tcp:8180`.
+
 ## Get a token by hand
 
 The clients `local-cli` and `local-service` exist only for this. The first one
