@@ -20,7 +20,7 @@
   },
   "attributes": {
     "actionTokenGeneratedByUserLifespan.verify-email": "86400",
-    "actionTokenGeneratedByUserLifespan.update-email": "86400",
+    "actionTokenGeneratedByUserLifespan.update-email": "3600",
     "actionTokenGeneratedByUserLifespan.reset-credentials": "3600"
   },
   "requiredActions": [
