@@ -40,22 +40,39 @@ func ServiceToken(t *testing.T, client string) string {
 	})
 }
 
+// Renew exchanges a refresh token of a test user for the next one, or returns
+// the code with which Keycloak refuses it.
+func Renew(t *testing.T, realm, refreshToken string) (next, refusal string) {
+	t.Helper()
+	answer := askForTokens(t, realm, url.Values{
+		"grant_type": {"refresh_token"}, "client_id": {"local-cli"}, "refresh_token": {refreshToken},
+	})
+	next, _ = answer["refresh_token"].(string)
+	refusal, _ = answer["error"].(string)
+	return next, refusal
+}
+
 func token(t *testing.T, realm, kind string, form url.Values) string {
+	t.Helper()
+	answer := askForTokens(t, realm, form)
+	value, ok := answer[kind].(string)
+	if !ok {
+		t.Fatalf("Keycloak gave no %s in realm %s: %v", kind, realm, answer["error_description"])
+	}
+	return value
+}
+
+func askForTokens(t *testing.T, realm string, form url.Values) (answer map[string]any) {
 	t.Helper()
 	response, err := http.PostForm(KeycloakURL(t)+"/realms/"+realm+"/protocol/openid-connect/token", form)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer response.Body.Close()
-	var answer map[string]any
 	if err := json.NewDecoder(response.Body).Decode(&answer); err != nil {
 		t.Fatal(err)
 	}
-	value, ok := answer[kind].(string)
-	if !ok {
-		t.Fatalf("Keycloak gave no %s in realm %s: %v", kind, realm, answer["error_description"])
-	}
-	return value
+	return answer
 }
 
 // Subject returns the user or service that a token names. The token may stand

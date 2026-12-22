@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -61,6 +62,32 @@ func TestServiceToken(t *testing.T) {
 	check("after the next renewal", "token-1")
 	time.Sleep(1100 * time.Millisecond)
 	check("expired", "")
+}
+
+// Something in front of Keycloak may redirect the request. The secret must not
+// go to the other address, and a token from there doesn't count.
+func TestServiceTokenFollowsNoRedirect(t *testing.T) {
+	var requests atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"access_token":"foreign","token_type":"Bearer","expires_in":300}`)
+	}))
+	defer other.Close()
+	for _, status := range []int{
+		http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect,
+	} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			requests.Store(0)
+			server := httptest.NewServer(http.RedirectHandler(other.URL, status))
+			defer server.Close()
+			token := auth.NewServiceToken(server.URL, "local-secret")
+			_, err := token.Renew(t.Context())
+			if got, _ := token.Get(); err == nil || got != "" || requests.Load() != 0 {
+				t.Errorf("token = %q, error %v, %d requests to the other address", got, err, requests.Load())
+			}
+		})
+	}
 }
 
 // The token of the real Keycloak lets this service read groups, and nothing

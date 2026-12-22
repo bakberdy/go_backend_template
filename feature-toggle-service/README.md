@@ -54,16 +54,24 @@ realm `staff` for `/admin` and `/internal`, and from the realm `app` for
 | `ENVIRONMENT` | `development` or `production`. Required |
 | `AUTH_MODE` | `keycloak` or `none`. Required. `none` works only in development |
 | `OIDC_ISSUER` | Address of the Keycloak realm of people and services, exactly as its tokens name it. Required with `keycloak`; `https` in production |
-| `OIDC_KEYS_URL` | Where to download the public keys, if the service reaches Keycloak by another address. Default: the `certs` address of the issuer |
-| `OIDC_TOKEN_URL` | Where the service gets a token of its own. Default: the `token` address of the issuer |
+| `OIDC_KEYS_URL` | Where to download the public keys, if the service reaches Keycloak by another address; `https` in production. Default: the `certs` address of the issuer |
+| `OIDC_TOKEN_URL` | Where the service gets a token of its own; `https` in production. Default: the `token` address of the issuer |
 | `OIDC_CLIENT_SECRET` | Secret of the client `feature-toggle-service`. Required with `keycloak` |
 | `APP_OIDC_ISSUER`, `APP_OIDC_KEYS_URL` | The same for the realm of the app users |
-| `USER_GROUP_SERVICE_URL` | Address of `user-group-service`. Required |
-| `DATABASE_URL` | PostgreSQL address. Required |
+| `USER_GROUP_SERVICE_URL` | Address of `user-group-service`. Required; `https` in production |
+| `DATABASE_URL` | PostgreSQL address. Required; with `sslmode=verify-full` in production |
 | `HTTP_ADDR` | Where to listen. Default `127.0.0.1:8082` |
 
 With `AUTH_MODE=none` everyone who reaches the service can do everything, so
 the service refuses to start that way in production.
+
+In production it also refuses to start with an address that isn't encrypted,
+even inside a private network. `sslmode=verify-full` checks the certificate of
+the database too; if a private authority signed it, add `sslrootcert=<file>` to
+the address.
+
+The service itself answers over plain HTTP. In production, something in front of
+it must offer `https`.
 
 ## Structure
 

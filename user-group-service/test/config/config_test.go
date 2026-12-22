@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -9,34 +10,41 @@ import (
 
 func TestLoad(t *testing.T) {
 	valid := map[string]string{"ENVIRONMENT": "development", "AUTH_MODE": "none", "DATABASE_URL": "postgres://x"}
-	tests := []struct {
-		name    string
-		change  map[string]string
-		wantErr string
+	keycloak := map[string]string{"AUTH_MODE": "keycloak", "OIDC_ISSUER": "http://localhost/realms/staff"}
+	production := map[string]string{"ENVIRONMENT": "production", "AUTH_MODE": "keycloak", "OIDC_ISSUER": "https://id.example.com/realms/staff"}
+	for _, tt := range []struct {
+		name          string
+		base          map[string]string // on top of valid
+		change, value string
+		wantErr       string
 	}{
-		{"valid", nil, ""},
-		{"no sign-in in production", map[string]string{"ENVIRONMENT": "production"}, "only with ENVIRONMENT=development"},
-		{"auth mode has no default", map[string]string{"AUTH_MODE": ""}, "AUTH_MODE must be"},
-		{"keycloak", map[string]string{"AUTH_MODE": "keycloak", "OIDC_ISSUER": "http://localhost/realms/staff"}, ""},
-		{"keycloak in production", map[string]string{"ENVIRONMENT": "production", "AUTH_MODE": "keycloak", "OIDC_ISSUER": "https://id.example.com/realms/staff"}, ""},
-		{"keycloak needs an issuer", map[string]string{"AUTH_MODE": "keycloak"}, "OIDC_ISSUER must be"},
-		{"production needs https", map[string]string{"ENVIRONMENT": "production", "AUTH_MODE": "keycloak", "OIDC_ISSUER": "http://id.example.com/realms/staff"}, "https in production"},
-		{"environment has no default", map[string]string{"ENVIRONMENT": ""}, "ENVIRONMENT must be"},
-		{"database is required", map[string]string{"DATABASE_URL": ""}, "DATABASE_URL is required"},
-	}
-	for _, tt := range tests {
+		{"no sign-in", nil, "", "", ""},
+		{"no sign-in in production", production, "AUTH_MODE", "none", "AUTH_MODE=none is allowed only with ENVIRONMENT=development"},
+		{"auth mode has no default", nil, "AUTH_MODE", "", "AUTH_MODE must be"},
+		{"environment has no default", keycloak, "ENVIRONMENT", "", "ENVIRONMENT must be"},
+		{"database", nil, "DATABASE_URL", "", "DATABASE_URL is required"},
+		{"keycloak", keycloak, "", "", ""},
+		{"issuer", keycloak, "OIDC_ISSUER", "", "OIDC_ISSUER must be"},
+		{"keys", keycloak, "OIDC_KEYS_URL", "http://keycloak:8080/certs", ""},
+		{"keys without a scheme", keycloak, "OIDC_KEYS_URL", "keycloak:8080/certs", "OIDC_KEYS_URL must be"},
+		{"keys with another scheme", keycloak, "OIDC_KEYS_URL", "ftp://keycloak/certs", "OIDC_KEYS_URL must be"},
+		{"production", production, "", "", ""},
+		{"production with other keys", production, "OIDC_KEYS_URL", "https://keycloak.internal/certs", ""},
+		{"production needs https", production, "OIDC_ISSUER", "http://id.example.com/realms/staff", "OIDC_ISSUER must use https"},
+		{"production needs https for the keys", production, "OIDC_KEYS_URL", "http://keycloak:8080/certs", "OIDC_KEYS_URL must use https"},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := config.Load(func(key string) string {
-				if value, ok := tt.change[key]; ok {
-					return value
-				}
-				return valid[key]
-			})
+			settings := maps.Clone(valid)
+			maps.Copy(settings, tt.base)
+			if tt.change != "" {
+				settings[tt.change] = tt.value
+			}
+			_, err := config.Load(func(name string) string { return settings[name] })
 			if tt.wantErr == "" && err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
-				t.Fatalf("error = %v, want %q", err, tt.wantErr)
+			if tt.wantErr != "" && (err == nil || !strings.HasPrefix(err.Error(), tt.wantErr) || strings.Contains(err.Error(), "\n")) {
+				t.Fatalf("error = %v, want only %q", err, tt.wantErr)
 			}
 		})
 	}

@@ -18,7 +18,7 @@ func TestLoad(t *testing.T) {
 	}
 	production := map[string]string{
 		"ENVIRONMENT": "production", "AUTH_MODE": "keycloak", "OIDC_ISSUER": "https://id.example.com/realms/staff",
-		"OIDC_CLIENT_SECRET": "secret", "APP_OIDC_ISSUER": "https://id.example.com/realms/app",
+		"OIDC_CLIENT_SECRET": "secret", "APP_OIDC_ISSUER": "https://id.example.com/realms/app", "USER_GROUP_SERVICE_URL": "https://groups.internal",
 	}
 	for _, tt := range []struct {
 		name          string
@@ -27,7 +27,7 @@ func TestLoad(t *testing.T) {
 		wantErr       string
 	}{
 		{"no sign-in", nil, "", "", ""},
-		{"no sign-in in production", nil, "ENVIRONMENT", "production", "AUTH_MODE=none is allowed only with ENVIRONMENT=development"},
+		{"no sign-in in production", production, "AUTH_MODE", "none", "AUTH_MODE=none is allowed only with ENVIRONMENT=development"},
 		{"auth mode has no default", nil, "AUTH_MODE", "", "AUTH_MODE must be"},
 		{"environment has no default", keycloak, "ENVIRONMENT", "", "ENVIRONMENT must be"},
 		{"database", nil, "DATABASE_URL", "", "DATABASE_URL is required"},
@@ -37,9 +37,18 @@ func TestLoad(t *testing.T) {
 		{"issuer", keycloak, "OIDC_ISSUER", "", "OIDC_ISSUER must be"},
 		{"issuer of the app users", keycloak, "APP_OIDC_ISSUER", "", "APP_OIDC_ISSUER must be"},
 		{"secret", keycloak, "OIDC_CLIENT_SECRET", "", "OIDC_CLIENT_SECRET is required"},
+		{"keys without a scheme", keycloak, "OIDC_KEYS_URL", "keycloak:8080/certs", "OIDC_KEYS_URL must be"},
+		{"keys with another scheme", keycloak, "OIDC_KEYS_URL", "ftp://keycloak/certs", "OIDC_KEYS_URL must be"},
+		{"keys of the app users without a scheme", keycloak, "APP_OIDC_KEYS_URL", "keycloak:8080/certs", "APP_OIDC_KEYS_URL must be"},
+		{"own token without a scheme", keycloak, "OIDC_TOKEN_URL", "keycloak:8080/token", "OIDC_TOKEN_URL must be"},
 		{"production", production, "", "", ""},
+		{"production with other keys", production, "OIDC_KEYS_URL", "https://keycloak.internal/certs", ""},
 		{"production needs https", production, "OIDC_ISSUER", "http://id.example.com/realms/staff", "OIDC_ISSUER must use https"},
 		{"production needs https for the apps", production, "APP_OIDC_ISSUER", "http://id.example.com/realms/app", "APP_OIDC_ISSUER must use https"},
+		{"production needs https for the keys", production, "OIDC_KEYS_URL", "http://keycloak:8080/certs", "OIDC_KEYS_URL must use https"},
+		{"production needs https for the keys of the apps", production, "APP_OIDC_KEYS_URL", "http://keycloak:8080/certs", "APP_OIDC_KEYS_URL must use https"},
+		{"production needs https for its own token", production, "OIDC_TOKEN_URL", "http://keycloak:8080/token", "OIDC_TOKEN_URL must use https"},
+		{"production needs https for user groups", production, "USER_GROUP_SERVICE_URL", "http://groups:8081", "USER_GROUP_SERVICE_URL must use https"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			settings := maps.Clone(valid)
