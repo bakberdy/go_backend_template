@@ -71,10 +71,12 @@ App users do this on Keycloak's pages, which the app opens in the browser like
 the sign-in.
 
 - **At registration** the password is chosen after the link in the mail is
-  opened. Before that nobody gets a token.
+  opened. Before that nobody gets a token. The page for the password waits
+  5 minutes. After that the person uses "Forgot Password?".
 - **`kc_action=UPDATE_PASSWORD` and `kc_action=UPDATE_EMAIL`** in the sign-in
   address open the pages for a new password and a new e-mail address. The person
-  signs in again first. After "Cancel" the app gets
+  always signs in again first: `app-realm.json` sets `max_auth_age` to 0 for
+  both, the default is 5 minutes. After "Cancel" the app gets
   `kc_action_status=cancelled`.
 - **After a new password** the app gets `kc_action_status=success` and a code,
   as after a sign-in. It must exchange the code for new tokens: if "Sign out
@@ -84,9 +86,10 @@ the sign-in.
   old one stays valid, but a new sign-in stops at the page "Update email".
   Entering the old address there cancels the change.
 - **In the same browser** the link of a registration or a forgotten password
-  leads back to the app with a code. The page that the app itself opened may
-  return the error `temporarily_unavailable` first. The app then starts the
-  sign-in again without `prompt=create` and gets a code; no page appears.
+  leads back to the app with a code, if the app still waits for it. If the
+  person closed the app's page, or that page returned the error
+  `temporarily_unavailable` first, the app starts the sign-in again without
+  `prompt=create` and gets a code; no page appears.
 - **On another device**, in another browser or after more than 30 minutes, that
   link can't lead back to the app. The person opens the app and signs in again.
 - **"Sign out from other devices"** is not ticked by default. If ticked, it also
