@@ -22,7 +22,9 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.4
-    command: ["start-dev", "--import-realm"]
+    # The last option: mail people only after a new password, not also after every
+    # wrong one.
+    command: ["start-dev", "--import-realm", "--spi-events-listener--email--include-events=UPDATE_PASSWORD"]
     depends_on:
       database: { condition: service_healthy }
       mail: { condition: service_healthy }
