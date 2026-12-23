@@ -58,7 +58,7 @@ func (a *api) signIn(authenticator auth.Authenticator, next http.Handler) http.H
 				return
 			}
 			a.logger.InfoContext(r.Context(), "not signed in", "request_id", id, "reason", err)
-			w.Header().Set("WWW-Authenticate", "Bearer")
+			w.Header().Set("WWW-Authenticate", `Bearer, DPoP algs="ES256"`)
 			writeError(w, http.StatusUnauthorized, errorBody{Code: "unauthenticated", Message: "Sign in first."})
 			return
 		}

@@ -9,7 +9,7 @@ info:
     the Error shape.
 servers:
   - url: http://127.0.0.1:8081
-security: [{ token: [] }]
+security: [{ token: [] }, { deviceToken: [], deviceSignature: [] }]
 paths:
   /admin/groups:
     get:
@@ -272,6 +272,15 @@ paths:
 components:
   securitySchemes:
     token: { type: http, scheme: bearer, bearerFormat: JWT, description: Access token of the staff realm }
+    deviceToken: { type: http, scheme: DPoP, description: The same token if it is tied to the key of a device }
+    deviceSignature:
+      type: apiKey
+      in: header
+      name: DPoP
+      description: >
+        A signature of that key for this request (RFC 9449): a JWT of the type
+        dpop+jwt with ES256, the public key in jwk, and jti, htm, htu (the
+        address without its query), ath and iat (at most a minute old).
   parameters:
     Key: { name: key, in: path, required: true, schema: { type: string } }
   responses:

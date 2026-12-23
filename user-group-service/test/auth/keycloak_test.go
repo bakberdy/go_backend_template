@@ -107,7 +107,7 @@ func (s *keyServer) offer(keyID string, key *rsa.PrivateKey) {
 func TestKeycloak(t *testing.T) {
 	key := newKey(t)
 	keys := newKeyServer(t, "key-1", key)
-	keycloak := auth.NewKeycloak(testIssuer, keys.URL)
+	keycloak := auth.NewKeycloak(testIssuer, keys.URL, publicURL)
 
 	bearer := func(changes map[string]any) string {
 		return "Bearer " + sign(t, jose.RS256, key, claimsWith(changes))
@@ -124,7 +124,7 @@ func TestKeycloak(t *testing.T) {
 
 	refused := map[string]string{
 		"no token":         "",
-		"other scheme":     "Basic abc",
+		"other scheme":     "Basic " + sign(t, jose.RS256, key, claimsWith(nil)),
 		"not a token":      "Bearer abc",
 		"expired":          bearer(map[string]any{"exp": time.Now().Add(-time.Minute).Unix()}),
 		"other realm":      bearer(map[string]any{"iss": "https://id.example.com/realms/app"}),
@@ -153,7 +153,7 @@ func TestKeycloak(t *testing.T) {
 func TestSecondFactor(t *testing.T) {
 	t.Parallel()
 	key := newKey(t)
-	keycloak := auth.NewKeycloak(testIssuer, newKeyServer(t, "key-1", key).URL)
+	keycloak := auth.NewKeycloak(testIssuer, newKeyServer(t, "key-1", key).URL, publicURL)
 	authenticate := func(changes map[string]any) (auth.Caller, error) {
 		return keycloak.Authenticate(request("Bearer " + sign(t, jose.RS256, key, claimsWith(changes))))
 	}
@@ -184,7 +184,7 @@ func TestNewKeysWorkWithoutARestart(t *testing.T) {
 	t.Parallel()
 	oldKey, newKey := newKey(t), newKey(t)
 	keys := newKeyServer(t, "old", oldKey)
-	keycloak := auth.NewKeycloak(testIssuer, keys.URL)
+	keycloak := auth.NewKeycloak(testIssuer, keys.URL, publicURL)
 	if _, err := keycloak.Authenticate(request("Bearer " + signAs(t, "old", jose.RS256, oldKey, claimsWith(nil)))); err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestUnknownKeysAskKeycloakRarely(t *testing.T) {
 	t.Parallel()
 	key, foreign := newKey(t), newKey(t)
 	keys := newKeyServer(t, "key-1", key)
-	keycloak := auth.NewKeycloak(testIssuer, keys.URL)
+	keycloak := auth.NewKeycloak(testIssuer, keys.URL, publicURL)
 
 	tokens := make([]string, 100)
 	for i := range tokens {
@@ -231,7 +231,7 @@ func TestKeycloakDown(t *testing.T) {
 	keys := httptest.NewServer(http.NotFoundHandler())
 	keys.Close()
 	token := "Bearer " + sign(t, jose.RS256, newKey(t), claimsWith(nil))
-	if _, err := auth.NewKeycloak(testIssuer, keys.URL).Authenticate(request(token)); !errors.Is(err, auth.ErrUnavailable) {
+	if _, err := auth.NewKeycloak(testIssuer, keys.URL, publicURL).Authenticate(request(token)); !errors.Is(err, auth.ErrUnavailable) {
 		t.Fatalf("error = %v, want ErrUnavailable", err)
 	}
 }
@@ -240,7 +240,7 @@ func TestKeycloakDown(t *testing.T) {
 // folder.
 func TestRealKeycloak(t *testing.T) {
 	issuer := support.KeycloakURL(t) + "/realms/staff"
-	keycloak := auth.NewKeycloak(issuer, issuer+"/protocol/openid-connect/certs")
+	keycloak := auth.NewKeycloak(issuer, issuer+"/protocol/openid-connect/certs", publicURL)
 
 	for _, tt := range []struct{ token, name, client, role string }{
 		{support.PersonToken(t, "staff", "viewer", "access_token"), "Vera Test", "local-cli", auth.RoleViewer},

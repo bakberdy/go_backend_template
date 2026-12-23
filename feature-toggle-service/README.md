@@ -40,12 +40,15 @@ Start [Keycloak](../keycloak/README.md) and `user-group-service` with sign-in,
 then run the service with:
 
 ```bash
-ENVIRONMENT=development AUTH_MODE=keycloak OIDC_ISSUER=http://localhost:8180/realms/staff OIDC_CLIENT_SECRET=local-secret APP_OIDC_ISSUER=http://localhost:8180/realms/app USER_GROUP_SERVICE_URL=http://127.0.0.1:8081 DATABASE_URL=postgres://featuretoggle:featuretoggle@127.0.0.1:5442/featuretoggle go run ./cmd/server
+ENVIRONMENT=development AUTH_MODE=keycloak PUBLIC_URL=http://127.0.0.1:8082 OIDC_ISSUER=http://localhost:8180/realms/staff OIDC_CLIENT_SECRET=local-secret APP_OIDC_ISSUER=http://localhost:8180/realms/app USER_GROUP_SERVICE_URL=http://127.0.0.1:8081 DATABASE_URL=postgres://featuretoggle:featuretoggle@127.0.0.1:5442/featuretoggle go run ./cmd/server
 ```
 
 Requests then need the header `Authorization: Bearer <access token>`: from the
 realm `staff` for `/admin` and `/internal`, and from the realm `app` for
-`/feature-toggles`, where it may also be left out.
+`/feature-toggles`, where it may also be left out. A token that is
+[tied to a device](docs/design.md#sign-in) comes as
+`Authorization: DPoP <access token>`, together with a signature in the header
+`DPoP`.
 
 ## Settings
 
@@ -60,6 +63,7 @@ realm `staff` for `/admin` and `/internal`, and from the realm `app` for
 | `APP_OIDC_ISSUER`, `APP_OIDC_KEYS_URL` | The same for the realm of the app users |
 | `USER_GROUP_SERVICE_URL` | Address of `user-group-service`. Required; `https` in production |
 | `DATABASE_URL` | PostgreSQL address. Required; with `sslmode=verify-full` in production |
+| `PUBLIC_URL` | Address of this service for its callers, exactly as they write it, such as `https://toggles.example.com`. [Devices sign it](docs/design.md#sign-in). Required with `keycloak`; `https` in production |
 | `HTTP_ADDR` | Where to listen. Default `127.0.0.1:8082` |
 
 With `AUTH_MODE=none` everyone who reaches the service can do everything, so

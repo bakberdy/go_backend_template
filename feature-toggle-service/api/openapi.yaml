@@ -9,7 +9,7 @@ info:
     403 `second_factor_required`. Every error has the Error shape.
 servers:
   - url: http://127.0.0.1:8082
-security: [{ staffToken: [] }]
+security: [{ staffToken: [] }, { deviceToken: [], deviceSignature: [] }]
 paths:
   /feature-toggles:
     get:
@@ -19,7 +19,7 @@ paths:
         refused with 401. Values can also change while the revision stays the
         same, for example when a rule starts. An app must skip a type that it
         doesn't know.
-      security: [{ appToken: [] }, {}]
+      security: [{ appToken: [] }, { deviceToken: [], deviceSignature: [] }, {}]
       parameters:
         - { name: X-Platform, in: header, required: true, schema: { $ref: "#/components/schemas/Platform" } }
         - { name: X-App-Version, in: header, required: true, schema: { $ref: "#/components/schemas/AppVersion" } }
@@ -301,6 +301,15 @@ components:
   securitySchemes:
     staffToken: { type: http, scheme: bearer, bearerFormat: JWT, description: Access token of the staff realm }
     appToken: { type: http, scheme: bearer, bearerFormat: JWT, description: Access token of the app realm }
+    deviceToken: { type: http, scheme: DPoP, description: The same token if it is tied to the key of a device }
+    deviceSignature:
+      type: apiKey
+      in: header
+      name: DPoP
+      description: >
+        A signature of that key for this request (RFC 9449): a JWT of the type
+        dpop+jwt with ES256, the public key in jwk, and jti, htm, htu (the
+        address without its query), ath and iat (at most a minute old).
   parameters:
     Name: { name: name, in: path, required: true, schema: { type: string } }
   responses:

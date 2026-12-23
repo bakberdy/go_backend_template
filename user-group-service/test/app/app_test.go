@@ -21,6 +21,10 @@ import (
 // request would delay the end of the service by 5 seconds.
 var client = &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
 
+// publicURL is another address than the real one of a service in these tests, as
+// if a proxy stood before it.
+const publicURL = "https://api.example.com/groups"
+
 // run runs the service until ctx ends and returns its log.
 func run(ctx context.Context, settings map[string]string) (string, error) {
 	var log bytes.Buffer
@@ -118,7 +122,7 @@ func TestAsksForSignInWithoutKeycloak(t *testing.T) {
 	t.Parallel()
 	address, stop := start(t, map[string]string{
 		"ENVIRONMENT": "development", "AUTH_MODE": "keycloak", "DATABASE_URL": support.DatabaseURL(t),
-		"OIDC_ISSUER": "https://127.0.0.1:1/realms/staff",
+		"OIDC_ISSUER": "https://127.0.0.1:1/realms/staff", "PUBLIC_URL": publicURL,
 	})
 	for _, path := range []string{"/admin/groups", "/internal/users/user-1/groups"} {
 		if status := get(t, address+path, ""); status != http.StatusUnauthorized {
@@ -134,7 +138,7 @@ func TestSignInWithRealKeycloak(t *testing.T) {
 	t.Parallel()
 	address, _ := start(t, map[string]string{
 		"ENVIRONMENT": "development", "AUTH_MODE": "keycloak", "DATABASE_URL": support.DatabaseURL(t),
-		"OIDC_ISSUER": support.KeycloakURL(t) + "/realms/staff",
+		"OIDC_ISSUER": support.KeycloakURL(t) + "/realms/staff", "PUBLIC_URL": publicURL,
 	})
 	viewer, service := support.PersonToken(t, "staff", "viewer", "access_token"), support.ServiceToken(t)
 	for _, tt := range []struct {
@@ -152,13 +156,55 @@ func TestSignInWithRealKeycloak(t *testing.T) {
 	}
 }
 
+// TestTokenOfADevice signs an employee in on a phone. Keycloak ties the token to
+// the key of the phone, and the service wants a signature of that key.
+func TestTokenOfADevice(t *testing.T) {
+	t.Parallel()
+	address, _ := start(t, map[string]string{
+		"ENVIRONMENT": "development", "AUTH_MODE": "keycloak", "DATABASE_URL": support.DatabaseURL(t),
+		"OIDC_ISSUER": support.KeycloakURL(t) + "/realms/staff", "PUBLIC_URL": publicURL,
+	})
+	phone, thief := support.NewDevice(t), support.NewDevice(t)
+	token := phone.Token("staff", "viewer")
+	const path = "/admin/groups"
+	for _, tt := range []struct {
+		name, scheme, proof string
+		want                int
+	}{
+		{"the phone", "DPoP ", phone.Sign("GET", publicURL+path, token, nil), 200},
+		{"copied token", "DPoP ", "", 401},
+		{"copied token as a plain one", "Bearer ", "", 401},
+		{"copied token with the key of a thief", "DPoP ", thief.Sign("GET", publicURL+path, token, nil), 401},
+		{"signature for another request", "DPoP ", phone.Sign("GET", address+path, token, nil), 401},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			request, err := http.NewRequest("GET", address+path, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			request.Header.Set("Authorization", tt.scheme+token)
+			if tt.proof != "" {
+				request.Header.Set("DPoP", tt.proof)
+			}
+			response, err := client.Do(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			if response.StatusCode != tt.want {
+				t.Errorf("status %d, want %d", response.StatusCode, tt.want)
+			}
+		})
+	}
+}
+
 // The token says which service uses a group. An admin sees that name when the
 // group can't be archived.
 func TestUsesNameTheServiceOfTheToken(t *testing.T) {
 	t.Parallel()
 	address, _ := start(t, map[string]string{
 		"ENVIRONMENT": "development", "AUTH_MODE": "keycloak", "DATABASE_URL": support.DatabaseURL(t),
-		"OIDC_ISSUER": support.KeycloakURL(t) + "/realms/staff",
+		"OIDC_ISSUER": support.KeycloakURL(t) + "/realms/staff", "PUBLIC_URL": publicURL,
 	})
 	editor, service := support.PersonToken(t, "staff", "editor", "access_token"), support.ServiceToken(t)
 	for _, step := range []struct {
@@ -229,7 +275,7 @@ func TestNeedsAnEncryptedDatabaseInProduction(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			wantError(t, tt.reason, map[string]string{
 				"ENVIRONMENT": "production", "AUTH_MODE": "keycloak", "OIDC_ISSUER": "https://127.0.0.1:1/realms/staff",
-				"DATABASE_URL": tt.address,
+				"DATABASE_URL": tt.address, "PUBLIC_URL": publicURL,
 			})
 		})
 	}

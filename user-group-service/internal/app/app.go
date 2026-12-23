@@ -49,7 +49,7 @@ func Run(ctx context.Context, getenv func(string) string, logger *slog.Logger) e
 
 	var authenticator auth.Authenticator
 	if cfg.AuthMode == config.AuthKeycloak {
-		authenticator = auth.NewKeycloak(cfg.OIDCIssuer, cfg.OIDCKeysURL)
+		authenticator = auth.NewKeycloak(cfg.OIDCIssuer, cfg.OIDCKeysURL, cfg.PublicURL)
 	} else {
 		logger.Warn("sign-in is off: everyone who reaches this service has every role")
 		authenticator = auth.NoAuth{}

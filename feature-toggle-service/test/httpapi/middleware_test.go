@@ -84,7 +84,7 @@ func TestSignInErrors(t *testing.T) {
 		if w.Code != tt.status || !strings.Contains(w.Body.String(), `"code":"`+tt.code+`"`) || !strings.Contains(log, tt.err.Error()) {
 			t.Errorf("%v: answer %d %s, log %s", tt.err, w.Code, w.Body, log)
 		}
-		if asks := w.Header().Get("WWW-Authenticate") == "Bearer"; asks != (tt.status == http.StatusUnauthorized) {
+		if asks := w.Header().Get("WWW-Authenticate") == `Bearer, DPoP algs="ES256"`; asks != (tt.status == http.StatusUnauthorized) {
 			t.Errorf("%v: WWW-Authenticate = %q", tt.err, w.Header().Get("WWW-Authenticate"))
 		}
 	}

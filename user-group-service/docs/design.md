@@ -68,6 +68,17 @@ The service checks each access token by itself: signature, issuer, audience
   Otherwise the answer is `403` with the code `second_factor_required`, and the
   person signs in again. Services have no second factor, so none gets in there.
   [Keycloak](../../keycloak/README.md#second-factor-for-staff) sets it up.
+- A token can be tied to a key that never leaves a device (DPoP,
+  [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)). Keycloak ties it when the
+  app signs its request for the token with that key. The service then wants a
+  signature with every request, so a copied token alone opens nothing. Such a
+  token is refused as `Bearer`, and a plain one as `DPoP`.
+- The signature names the method, the address without its query, the token and
+  the time. The address must be `PUBLIC_URL` and the path, letter for letter. The
+  time may be at most a minute old, or 15 seconds ahead if a clock is wrong.
+- The service keeps no list of used signatures, which would cost a query for
+  every request. Whoever copies a whole request can therefore send it again for a
+  minute, with another query or body too. Only TLS prevents the copy.
 - It downloads Keycloak's public keys at the first request and keeps them.
   While Keycloak is down, tokens signed with known keys still work; if the keys
   can't be loaded, the answer is `503`, not `401`.

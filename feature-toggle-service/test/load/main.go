@@ -105,7 +105,7 @@ func run(o options) error {
 // start starts a service and waits until it is ready.
 func start(program, address, database string, settings ...string) (process *os.Process, stop func(), err error) {
 	command := exec.Command(program)
-	command.Env = append(settings, "ENVIRONMENT=development", "AUTH_MODE=keycloak", "HTTP_ADDR="+address, "DATABASE_URL="+database)
+	command.Env = append(settings, "ENVIRONMENT=development", "AUTH_MODE=keycloak", "HTTP_ADDR="+address, "PUBLIC_URL=http://"+address, "DATABASE_URL="+database)
 	if err := command.Start(); err != nil {
 		return nil, nil, err
 	}

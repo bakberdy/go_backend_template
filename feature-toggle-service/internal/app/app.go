@@ -48,8 +48,8 @@ func Run(ctx context.Context, getenv func(string) string, logger *slog.Logger) e
 	var authenticator, appAuthenticator auth.Authenticator
 	var token func() (string, error) // for user-group-service
 	if cfg.AuthMode == config.AuthKeycloak {
-		authenticator = auth.NewKeycloak(cfg.OIDCIssuer, cfg.OIDCKeysURL)
-		appAuthenticator = auth.Optional{Authenticator: auth.NewKeycloak(cfg.AppOIDCIssuer, cfg.AppOIDCKeysURL)}
+		authenticator = auth.NewKeycloak(cfg.OIDCIssuer, cfg.OIDCKeysURL, cfg.PublicURL)
+		appAuthenticator = auth.Optional{Authenticator: auth.NewKeycloak(cfg.AppOIDCIssuer, cfg.AppOIDCKeysURL, cfg.PublicURL)}
 		own := auth.NewServiceToken(cfg.OIDCTokenURL, cfg.OIDCClientSecret)
 		token = own.Get
 		renew := renewToken(own, logger)

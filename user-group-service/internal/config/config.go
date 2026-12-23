@@ -22,6 +22,9 @@ type Config struct {
 	AuthMode    string
 	DatabaseURL string
 	HTTPAddr    string
+	// PublicURL is the address of this service for its callers. An app signs it
+	// with the key of its device.
+	PublicURL string
 	// OIDCIssuer is the address of the Keycloak realm, as its tokens name it.
 	OIDCIssuer string
 	// OIDCKeysURL is where the service downloads the public keys of the realm.
@@ -35,6 +38,7 @@ func Load(getenv func(string) string) (Config, error) {
 		AuthMode:    getenv("AUTH_MODE"),
 		DatabaseURL: getenv("DATABASE_URL"),
 		HTTPAddr:    getenv("HTTP_ADDR"),
+		PublicURL:   strings.TrimSuffix(getenv("PUBLIC_URL"), "/"),
 		OIDCIssuer:  strings.TrimSuffix(getenv("OIDC_ISSUER"), "/"),
 		OIDCKeysURL: getenv("OIDC_KEYS_URL"),
 	}
@@ -66,6 +70,7 @@ func Load(getenv func(string) string) (Config, error) {
 			problems = append(problems, errors.New("AUTH_MODE=none is allowed only with ENVIRONMENT=development"))
 		}
 	case AuthKeycloak:
+		checkAddress("PUBLIC_URL", c.PublicURL, "the address of this service for its callers")
 		checkAddress("OIDC_ISSUER", c.OIDCIssuer, "the address of a Keycloak realm")
 		// If it isn't set, it starts with the issuer, which is checked already.
 		if address := getenv("OIDC_KEYS_URL"); address != "" {
