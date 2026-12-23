@@ -67,7 +67,7 @@ func request(authorization string) *http.Request {
 
 func claimsWith(changes map[string]any) map[string]any {
 	c := map[string]any{
-		"iss": testIssuer, "sub": "user-1", "typ": "Bearer", "name": "Test Person", "azp": "admin-panel",
+		"iss": testIssuer, "sub": "user-1", "typ": "Bearer", "name": "Test Person", "preferred_username": "test", "azp": "admin-panel",
 		"aud": []string{"account", "feature-toggle-service"}, "exp": time.Now().Add(time.Minute).Unix(),
 		"resource_access": map[string]any{
 			"feature-toggle-service": map[string]any{"roles": []string{auth.RoleViewer}},
@@ -117,9 +117,13 @@ func TestKeycloak(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Roles of other services must not count.
-	if caller.ID != "user-1" || caller.Name != "Test Person" || caller.Client != "admin-panel" ||
+	if caller.ID != "user-1" || caller.Name != "Test Person" || caller.Username != "test" || caller.Client != "admin-panel" ||
 		!slices.Equal(caller.Roles, []string{auth.RoleViewer}) {
 		t.Fatalf("caller = %+v", caller)
+	}
+	// The user name can be an e-mail address, so it never fills in for the name.
+	if caller, err := keycloak.Authenticate(request(bearer(map[string]any{"name": nil}))); err != nil || caller.Name != "" || caller.Username != "test" {
+		t.Errorf("without a name: caller = %+v, error %v", caller, err)
 	}
 
 	refused := map[string]string{
@@ -248,20 +252,20 @@ func TestRealKeycloak(t *testing.T) {
 	viewer := support.PersonToken(t, "staff", "viewer", "access_token")
 
 	for _, tt := range []struct {
-		realm               *auth.Keycloak
-		token, name, client string
-		roles               []string
+		realm                         *auth.Keycloak
+		token, name, username, client string
+		roles                         []string
 	}{
-		{staff, viewer, "Vera Test", "local-cli", []string{auth.RoleViewer}},
-		{staff, support.PersonToken(t, "staff", "editor", "access_token"), "Egor Test", "local-cli", []string{auth.RoleEditor}},
-		{staff, support.PersonToken(t, "staff", "publisher", "access_token"), "Petra Test", "local-cli", []string{auth.RolePublisher}},
-		{staff, support.ServiceToken(t, "local-service"), "service-account-local-service", "local-service", []string{auth.RoleToggleReader}},
-		{app, customer, "Clara Test", "local-cli", nil},
+		{staff, viewer, "Vera Test", "viewer", "local-cli", []string{auth.RoleViewer}},
+		{staff, support.PersonToken(t, "staff", "editor", "access_token"), "Egor Test", "editor", "local-cli", []string{auth.RoleEditor}},
+		{staff, support.PersonToken(t, "staff", "publisher", "access_token"), "Petra Test", "publisher", "local-cli", []string{auth.RolePublisher}},
+		{staff, support.ServiceToken(t, "local-service"), "", "service-account-local-service", "local-service", []string{auth.RoleToggleReader}},
+		{app, customer, "Clara Test", "customer@example.com", "local-cli", nil},
 	} {
 		caller, err := tt.realm.Authenticate(request("Bearer " + tt.token))
 		employee := tt.realm == staff && tt.client == "local-cli"
-		if err != nil || caller.ID == "" || caller.Name != tt.name || caller.Client != tt.client || !slices.Equal(caller.Roles, tt.roles) || caller.SecondFactor != employee {
-			t.Errorf("%s: caller = %+v, error %v", tt.name, caller, err)
+		if err != nil || caller.ID == "" || caller.Name != tt.name || caller.Username != tt.username || caller.Client != tt.client || !slices.Equal(caller.Roles, tt.roles) || caller.SecondFactor != employee {
+			t.Errorf("%s: caller = %+v, error %v", tt.username, caller, err)
 		}
 	}
 	for _, tt := range []struct {

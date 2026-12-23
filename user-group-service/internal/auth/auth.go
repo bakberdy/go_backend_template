@@ -25,8 +25,12 @@ var (
 
 // Caller is the person or service behind a request.
 type Caller struct {
-	ID   string
+	ID string
+	// Name is empty when the token has none, as that of a service.
 	Name string
+	// Username is what the caller signs in with. For an app user that is the
+	// e-mail address, so it must never pass for a name there.
+	Username string
 	// Client is the application that got the token: the calling service, or the
 	// app or admin panel that a person uses.
 	Client string

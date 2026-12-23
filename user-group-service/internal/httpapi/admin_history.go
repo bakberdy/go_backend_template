@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"net/http"
 	"time"
 
@@ -32,5 +33,5 @@ func (a *api) history(w http.ResponseWriter, r *http.Request) error {
 // actor is who the history names for a change.
 func actor(r *http.Request) group.Actor {
 	caller := auth.CallerFrom(r.Context())
-	return group.Actor{ID: caller.ID, Name: caller.Name}
+	return group.Actor{ID: caller.ID, Name: cmp.Or(caller.Name, caller.Username)}
 }

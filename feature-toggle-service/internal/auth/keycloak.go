@@ -98,15 +98,12 @@ func (k *Keycloak) Authenticate(r *http.Request) (Caller, error) {
 	if c.Confirmation.Key != key {
 		return Caller{}, fmt.Errorf("%w: the token is tied to another key", ErrUnauthenticated)
 	}
-	name := c.Name
-	if name == "" {
-		name = c.PreferredUsername
-	}
 	return Caller{
-		ID:     token.Subject,
-		Name:   name,
-		Client: c.AuthorizedParty,
-		Roles:  c.ResourceAccess[clientID].Roles,
+		ID:       token.Subject,
+		Name:     c.Name,
+		Username: c.PreferredUsername,
+		Client:   c.AuthorizedParty,
+		Roles:    c.ResourceAccess[clientID].Roles,
 		SecondFactor: slices.ContainsFunc(c.Methods, func(method string) bool {
 			return slices.Contains(secondFactors, method)
 		}),

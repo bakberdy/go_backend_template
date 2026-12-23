@@ -1,9 +1,12 @@
 package httpapi_test
 
 import (
+	"net/http"
 	"slices"
 	"testing"
 
+	"user-group-service/internal/auth"
+	"user-group-service/internal/httpapi"
 	"user-group-service/test/support"
 )
 
@@ -24,5 +27,22 @@ func TestHistory(t *testing.T) {
 	}
 	if want := []string{"members_downloaded", "members_changed", "created"}; !slices.Equal(actions, want) {
 		t.Errorf("history = %v, want %v", actions, want)
+	}
+}
+
+// nameless signs in somebody who has no name in Keycloak.
+type nameless struct{}
+
+func (nameless) Authenticate(*http.Request) (auth.Caller, error) {
+	return auth.Caller{ID: "u-2", Username: "vera", Roles: []string{auth.RoleEditor}, SecondFactor: true}, nil
+}
+
+func TestHistoryNamesSomebodyWithoutAName(t *testing.T) {
+	t.Parallel()
+	api := support.StartAPI(t, func(o *httpapi.Options) { o.Authenticator = nameless{} })
+	api.CreateGroup("testers")
+	event := api.Want(200, "GET", "/admin/groups/testers/history", "")["events"].([]any)[0].(map[string]any)
+	if actor := event["actor"].(map[string]any); actor["id"] != "u-2" || actor["name"] != "vera" {
+		t.Errorf("actor = %v, want the user name", actor)
 	}
 }
