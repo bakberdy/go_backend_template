@@ -46,7 +46,7 @@ func New(o Options) http.Handler {
 	handle("GET /profile", a.getProfile)
 	handle("PUT /profile", a.updateProfile)
 
-	mux.HandleFunc("GET /healthz", a.healthz)
+	mux.HandleFunc("GET /healthz", a.healthz) //за эту хуйню вообще респект у нас на работе все еще не могут так сделать
 	mux.HandleFunc("GET /readyz", a.readyz)
 
 	// Without sign-in a browser page of any site could call a local service, so

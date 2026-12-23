@@ -37,7 +37,7 @@ func Load(getenv func(string) string) (Config, error) {
 	c := Config{
 		Environment:    getenv("ENVIRONMENT"),
 		AuthMode:       getenv("AUTH_MODE"),
-		DatabaseURL:    getenv("DATABASE_URL"),
+		DatabaseURL:    getenv("DATABASE_URL"),// хранить url базы в одном url как будто не надо ллучше разделить на host, port, user, password, dbname и тд и открыть отдельную структуру Databasemotherfucker и туда все 
 		HTTPAddr:       getenv("HTTP_ADDR"),
 		PublicURL:      strings.TrimSuffix(getenv("PUBLIC_URL"), "/"),
 		AppOIDCIssuer:  strings.TrimSuffix(getenv("APP_OIDC_ISSUER"), "/"),
@@ -62,7 +62,7 @@ func Load(getenv func(string) string) (Config, error) {
 			problems = append(problems, fmt.Errorf("%s must use https in production", name))
 		}
 	}
-	if c.Environment != Development && c.Environment != Production {
+	if c.Environment != Development && c.Environment != Production {  // like za etot etot prikol s razdeleniem environment no ia бы не хранил константы в прям тут открыть отедльно папку constants и там хранить все константы 
 		problems = append(problems, fmt.Errorf("ENVIRONMENT must be %q or %q", Development, Production))
 	}
 	switch c.AuthMode {

@@ -1,5 +1,5 @@
 package postgres
-
+// в migrate называть пакеты postgres было обоснованно, потому что там миграции базы данных, а тут profile.go queries это скорее storage или repository, но в целом можно назвать и postgres
 import (
 	"context"
 	"errors"

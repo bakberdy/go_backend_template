@@ -1,5 +1,5 @@
 package account
-
+// че за тавталогия у тебя сервис и так называется account, а тут ты просунул бизнес логику назови managaer а то глазам бобо
 import (
 	"context"
 	"strings"

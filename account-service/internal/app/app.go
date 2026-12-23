@@ -27,7 +27,7 @@ func Run(ctx context.Context, getenv func(string) string, logger *slog.Logger) e
 	if err != nil {
 		return fmt.Errorf("configuration: %w", err)
 	}
-
+	
 	pool, err := openDatabase(ctx, cfg)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
@@ -38,6 +38,8 @@ func Run(ctx context.Context, getenv func(string) string, logger *slog.Logger) e
 	}
 
 	var authenticator auth.Authenticator
+	//Честно не знаю как работает keycloak но я подозреваю что это стороний сервис так что тебе надо было создать отдельный конструктор в 
+	//в internal/client какойто для такой хуйни открывать такое в посути в main.go странно и лучше этот app был в cmd 
 	if cfg.AuthMode == config.AuthKeycloak {
 		authenticator = auth.NewKeycloak(cfg.AppOIDCIssuer, cfg.AppOIDCKeysURL, cfg.PublicURL)
 	} else {
@@ -57,7 +59,7 @@ func Run(ctx context.Context, getenv func(string) string, logger *slog.Logger) e
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
-
+    //по больше бы логов по сервисам  
 	failed := make(chan error, 1)
 	go func() { failed <- server.ListenAndServe() }()
 	logger.Info("service started", "address", cfg.HTTPAddr, "environment", cfg.Environment)
@@ -77,6 +79,52 @@ func Run(ctx context.Context, getenv func(string) string, logger *slog.Logger) e
 	return nil
 }
 
+// package main
+
+// import (
+//     "context"
+//     "log"
+//     "net/http"
+//     "os"
+//     "os/signal"
+//     "time"
+// )
+
+// func main() {
+//     mux := http.NewServeMux()
+//     mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+//         time.Sleep(3 * time.Second)
+//         w.Write([]byte("Request done"))
+//     })
+
+//     server := &http.Server{
+//         Addr:    ":8080",
+//         Handler: mux,
+//     }
+
+//     go func() {
+//         log.Println("Server starting on :8080")
+//         if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+//             log.Fatalf("ListenAndServe error: %v", err)
+//         }
+//     }()
+
+//     stop := make(chan os.Signal, 1)
+//     signal.Notify(stop, os.Interrupt, os.Kill)
+
+//     <-stop
+//     log.Println("Shutting down server...")
+
+//     ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+//     defer cancel()
+
+//     if err := server.Shutdown(ctx); err != nil {
+//         log.Fatalf("Forced shutdown: %v", err)
+//     }
+
+//     log.Println("Server exited gracefully")
+// }
+// вот так попизже выглядит  graceful shut и все также работает  у тебя не читабельно видно что ии 
 // openDatabase prepares the connections to the database. In production each of
 // them must be encrypted, and the server must prove its name. No error quotes the
 // address, because the password is in it.
