@@ -18,7 +18,8 @@ another rule of this file, security wins. If a task can't be done safely, stop
 and say why instead of shipping the unsafe version.
 
 - **Closed by default:** every address needs sign-in and a role in
-  `httpapi/router.go`, apart from `/healthz` and `/readyz`. Another address that
+  `httpapi/router.go`, apart from `/healthz` and `/readyz`. App users have no
+  roles, so the addresses for them need only sign-in. Another address that
   answers without sign-in shows nothing private, and `docs/design.md` says why
   it is open.
 - **Second factor:** a password alone never opens `/admin`. `httpapi/router.go`
@@ -207,8 +208,7 @@ it together with `api/openapi.yaml`.
    tests, `api` and `docs`.
 3. Take the next free ports: services use 8081, 8082 and so on, their databases
    5441, 5442 and so on.
-4. Add its client and roles to
-   [Keycloak](keycloak/README.md#change-the-realms).
+4. Connect it to [Keycloak](keycloak/README.md#connect-a-service).
 5. Add it to the table in [`README.md`](README.md) and run the check.
 
 ## Where these rules come from

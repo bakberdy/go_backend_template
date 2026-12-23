@@ -7,6 +7,7 @@ HTTP, through `/internal/...` addresses.
 
 | Service | Job | State |
 | --- | --- | --- |
+| [`account-service`](account-service/README.md) | What belongs to the account of an app user, such as the name | In progress: the display name works |
 | [`user-group-service`](user-group-service/README.md) | Named groups of user IDs, for feature toggles, pushes and others | Built |
 | [`feature-toggle-service`](feature-toggle-service/README.md) | Features switched on and off by rules, without an app release | Built |
 | [`keycloak`](keycloak/README.md) | Sign-in of people, services and app users | Development setup |

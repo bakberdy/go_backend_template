@@ -30,8 +30,8 @@ users have no roles.
 
 A service accepts a token only if its audience names the service. In the realm
 `staff` Keycloak adds every service in which the caller has a role. In the realm
-`app` nobody has one, so the clients there name `feature-toggle-service` by
-themselves.
+`app` nobody has one, so the clients there name `account-service` and
+`feature-toggle-service` by themselves.
 
 The test users `viewer`, `editor` and `publisher` (realm `staff`) and
 `customer@example.com` (realm `app`) are in [`realms/`](realms), with their
@@ -248,10 +248,19 @@ Keep all 14 `requiredActions` in both files. Keycloak drops most of those that
 aren't listed, `VERIFY_EMAIL` included. To switch one off, set `enabled` to
 `false`.
 
-To connect a new service: add a client with its roles to
-`staff-realm.json`, and give those roles to the people and services that call
-it. If the apps call it too, add it to the audience of the clients in
-`app-realm.json`.
+## Connect a service
+
+- **If people or other services call it,** add a client with its roles to
+  `staff-realm.json`, and give them those roles.
+- **If the apps call it,** add it to the audience of the clients in
+  `app-realm.json`, as `account-service` is there.
+
+A Keycloak that already runs [doesn't read the files again](#change-the-realms).
+To keep its users, do the same in the admin console. The second one is in the
+realm `app` under **Clients → mobile-app → Client scopes →
+mobile-app-dedicated**: choose **Add mapper → By configuration → Audience**,
+enter any name and the service as **Included Custom Audience**, then **Save**.
+Tokens name the service from the next renewal on.
 
 ## Before production
 
