@@ -28,7 +28,7 @@ func serveFake(t *testing.T, change ...func(*httpapi.Options)) *support.API {
 	return support.Serve(t, options)
 }
 
-// TestRoles tries every address with every role.
+// TestRoles tries every address with every role, and with a password alone.
 func TestRoles(t *testing.T) {
 	t.Parallel()
 	const (
@@ -72,6 +72,14 @@ func TestRoles(t *testing.T) {
 				if !right {
 					t.Errorf("production %v, role %q: %s %s = %d", production, role, route.method, route.path, got)
 				}
+			}
+
+			// Only services get in without a second factor.
+			api.Roles = strings.Fields(route.allowed)[0]
+			got := api.Send(route.method, route.path, "", "X-Test-Password-Only", "yes")
+			refused := got.Status == http.StatusForbidden && strings.Contains(got.Body, `"code":"second_factor_required"`)
+			if refused == (route.allowed == services) {
+				t.Errorf("production %v, password alone: %s %s = %d %s", production, route.method, route.path, got.Status, got.Body)
 			}
 		}
 		api.Roles = ""

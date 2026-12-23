@@ -8,6 +8,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"feature-toggle-service/internal/auth"
@@ -52,7 +53,12 @@ func New(o Options) http.Handler {
 
 	mux := http.NewServeMux()
 	handle := func(pattern string, roles []string, h handler) {
-		mux.Handle(pattern, a.requireRole(roles, withTimeout(a.handle(h))))
+		next := withTimeout(a.handle(h))
+		// Only services come without a second factor.
+		if _, path, _ := strings.Cut(pattern, " "); !strings.HasPrefix(path, "/internal/") {
+			next = requireSecondFactor(next)
+		}
+		mux.Handle(pattern, a.requireRole(roles, next))
 	}
 
 	handle("GET /admin/feature-toggles", readers, a.listToggles)

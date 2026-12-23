@@ -43,7 +43,8 @@ func startIdentity() (*identity, error) {
 
 func (id *identity) issuer(realm string) string { return id.URL + "/realms/" + realm }
 
-// token signs somebody in at both services, with this role or without one.
+// token signs somebody in at both services, with this role or without one. The
+// second factor opens /admin.
 func (id *identity) token(realm, subject, role string) string {
 	services := []string{"feature-toggle-service", "user-group-service"}
 	access := map[string]any{}
@@ -54,7 +55,7 @@ func (id *identity) token(realm, subject, role string) string {
 	}
 	payload, err := json.Marshal(map[string]any{
 		"iss": id.issuer(realm), "sub": subject, "aud": services, "azp": "feature-toggle-service", "typ": "Bearer",
-		"exp": time.Now().Add(time.Hour).Unix(), "resource_access": access,
+		"exp": time.Now().Add(time.Hour).Unix(), "resource_access": access, "amr": []string{"pwd", "otp"},
 	})
 	if err != nil {
 		panic(err)

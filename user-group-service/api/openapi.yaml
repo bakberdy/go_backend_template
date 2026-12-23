@@ -4,7 +4,9 @@ info:
   version: 1.0.0
   description: >
     Addresses under /admin are for people, addresses under /internal are for
-    other services. Every error has the Error shape.
+    other services. People need a second factor: a token from a sign-in with the
+    password alone is refused with 403 `second_factor_required`. Every error has
+    the Error shape.
 servers:
   - url: http://127.0.0.1:8081
 security: [{ token: [] }]
@@ -285,9 +287,9 @@ components:
           schema: { $ref: "#/components/schemas/Import" }
     Error:
       description: >
-        400 bad request, 401 not signed in, 403 not allowed, 404 not found,
-        409 conflict, 413 too large, 415 wrong type, 422 wrong fields or file,
-        503 sign-in can't be checked
+        400 bad request, 401 not signed in, 403 not allowed or no second factor,
+        404 not found, 409 conflict, 413 too large, 415 wrong type, 422 wrong
+        fields or file, 503 sign-in can't be checked
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

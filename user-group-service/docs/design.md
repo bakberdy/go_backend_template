@@ -49,7 +49,7 @@ working. The answer lists what uses the group.
 | `publisher` | Also make changes in production |
 | `group-reader` | Use the internal API. For services |
 
-`AUTH_MODE=none` gives every request all roles.
+`AUTH_MODE=none` gives every request all roles and a second factor.
 
 ## Large files
 
@@ -63,6 +63,11 @@ The service checks each access token by itself: signature, issuer, audience
 (`user-group-service`), expiry and type. It reads the roles from
 `resource_access.user-group-service.roles`.
 
+- Under `/admin` a password alone is not enough. The claim `amr` must say that
+  the person also used a passkey (`pop`) or an authenticator app (`otp`).
+  Otherwise the answer is `403` with the code `second_factor_required`, and the
+  person signs in again. Services have no second factor, so none gets in there.
+  [Keycloak](../../keycloak/README.md#second-factor-for-staff) sets it up.
 - It downloads Keycloak's public keys at the first request and keeps them.
   While Keycloak is down, tokens signed with known keys still work; if the keys
   can't be loaded, the answer is `503`, not `401`.

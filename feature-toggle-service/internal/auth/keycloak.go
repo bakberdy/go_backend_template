@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httputil"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -36,12 +37,18 @@ func NewKeycloak(issuer, keysURL string) *Keycloak {
 	})}
 }
 
+// The realm staff writes into a token how the person signed in. These are its
+// names for a passkey and for a code from an authenticator app.
+var secondFactors = []string{"pop", "otp"}
+
 type claims struct {
 	Type              string `json:"typ"`
 	Name              string `json:"name"`
 	PreferredUsername string `json:"preferred_username"`
 	AuthorizedParty   string `json:"azp"`
-	ResourceAccess    map[string]struct {
+	// Methods are the ways in which the person signed in, the password included.
+	Methods        []string `json:"amr"`
+	ResourceAccess map[string]struct {
 		Roles []string `json:"roles"`
 	} `json:"resource_access"`
 }
@@ -73,7 +80,15 @@ func (k *Keycloak) Authenticate(r *http.Request) (Caller, error) {
 	if name == "" {
 		name = c.PreferredUsername
 	}
-	return Caller{ID: token.Subject, Name: name, Client: c.AuthorizedParty, Roles: c.ResourceAccess[clientID].Roles}, nil
+	return Caller{
+		ID:     token.Subject,
+		Name:   name,
+		Client: c.AuthorizedParty,
+		Roles:  c.ResourceAccess[clientID].Roles,
+		SecondFactor: slices.ContainsFunc(c.Methods, func(method string) bool {
+			return slices.Contains(secondFactors, method)
+		}),
+	}, nil
 }
 
 type keysErrorKey struct{}
