@@ -35,7 +35,8 @@ themselves.
 
 The test users `viewer`, `editor` and `publisher` (realm `staff`) and
 `customer@example.com` (realm `app`) are in [`realms/`](realms), with their
-password.
+password. The first three also need a code on the sign-in page: add the key
+`LOCALKEYLOCALKEYLOCALKEYLOCALKEY` to an authenticator app once.
 
 ## The mobile app
 
@@ -136,6 +137,64 @@ To keep its users, do this in the admin console, in the realm `app`:
    switch **Full scope allowed** off.
 4. **Realm settings → Events → Event listeners:** add `email`, then **Save**.
 
+## Second factor for staff
+
+A stolen password must not open the admin panel. So people in the realm `staff`
+sign in with their password and a passkey, or a code from an authenticator app.
+The services refuse everybody else under `/admin`.
+
+- **A new person** gets an account with a temporary password. At the first
+  sign-in Keycloak asks for a new password and a passkey. For somebody who can't
+  use passkeys, first replace **Webauthn Register** with **Configure OTP** in
+  the **Required user actions** of the account.
+- **Until the second factor is set up**, whoever has the password can set up
+  their own. Hand the password over in person or by phone, and let the person
+  sign in soon.
+- **After the loss of a device**, make sure that the right person is asking.
+  Then open the account: delete the passkey or the authenticator app under
+  **Credentials** and set a new temporary password there, end all sessions under
+  **Sessions**, and add **Webauthn Register** to the **Required user actions**.
+  A session that goes on stays signed in on the lost device.
+- **Only an administrator** can take a second factor away. Everything that a
+  password alone would open is switched off: the account pages and their API
+  (the client `account`), and `admin-cli`, which gives a token even to somebody
+  who has a passkey. Leave "Forgot password" off too. With Keycloak's own flow
+  for it a mailbox is enough to replace the second factor.
+- **Passkeys belong to the host name** of Keycloak. If it changes, everybody
+  needs a new one.
+
+The admin panel has to:
+
+- **Sign the person in again** with `prompt=login` when a service answers with
+  the code `second_factor_required`. This also happens right after the first
+  sign-in: the second factor is set up then, but not used yet.
+- **Open `kc_action=webauthn-register`** if the same answer comes again. Then
+  the person has no second factor and sets one up there.
+- **Offer a second one as a reserve**, on another device. The same address adds
+  a passkey, `kc_action=CONFIGURE_TOTP` an authenticator app. The person always
+  signs in again first.
+
+A Keycloak that already runs [doesn't read the files again](#change-the-realms).
+To keep its users, do this in the admin console, in the realm `staff`. Update
+the services only after that, or nobody gets in:
+
+1. **Authentication → Flows → browser:** set **WebAuthn Authenticator** to
+   Alternative. Then open the settings of three steps and enter the
+   **Authenticator Reference**: `pwd` for Username Password Form, `pop` for
+   WebAuthn Authenticator and `otp` for OTP Form. The **Authenticator Reference
+   Max Age** is always 36000, which is how long a session can last. The alias
+   can be anything.
+2. **Authentication → Required actions:** leave only Verify Email, Configure
+   OTP, Update Password, Webauthn Register, Verify Profile and Update User
+   Locale enabled, and make Webauthn Register a default action. In the settings
+   of Configure OTP, Update Password and Webauthn Register, set **Maximum Age of
+   Authentication** to 0.
+3. **Clients → admin-panel → Client scopes → admin-panel-dedicated:** add the
+   mapper **Authentication Method Reference (AMR)**, under any name.
+4. **Clients → account** and **Clients → admin-cli:** switch **Enabled** off.
+5. **Users:** add Webauthn Register to the **Required user actions** of
+   everybody who has no second factor.
+
 ## Mails
 
 By default no mail leaves this computer: [Mailpit](https://mailpit.axllent.org)
@@ -157,7 +216,8 @@ after every wrong password.
 ## Get a token by hand
 
 The clients `local-cli` and `local-service` exist only for this. The first one
-signs a person in, with `realms/app` instead of `realms/staff` an app user:
+signs a person in, with `realms/app` instead of `realms/staff` an app user. It
+needs no code, but tells the services that there was one:
 
 ```bash
 curl -s http://localhost:8180/realms/staff/protocol/openid-connect/token \
@@ -184,8 +244,8 @@ setting:
 docker compose down -v && docker compose up -d --wait
 ```
 
-Keep all 14 `requiredActions` in `app-realm.json`. Keycloak drops most of those
-that aren't listed, `VERIFY_EMAIL` included. To switch one off, set `enabled` to
+Keep all 14 `requiredActions` in both files. Keycloak drops most of those that
+aren't listed, `VERIFY_EMAIL` included. To switch one off, set `enabled` to
 `false`.
 
 To connect a new service: add a client with its roles to
@@ -195,14 +255,21 @@ it. If the apps call it too, add it to the audience of the clients in
 
 ## Before production
 
-This setup is for development only. Production needs its own: `start` instead
-of `start-dev`, HTTPS, a real host name, new passwords and secrets kept outside
-the repository, no `local-cli` and `local-service`, no test users and the real
-redirect addresses.
+This setup is for development only. Production needs its own: `start` instead of
+`start-dev`, HTTPS, a real host name, new passwords and secrets kept outside the
+repository, no `local-cli` and `local-service`, no test users and the real
+redirect addresses. `local-cli` matters most: with it, a password alone opens
+`/admin`.
 
-Refresh tokens must [work only once](#refresh-tokens) there too, in both realms,
-and the realm `app` must be [closed](#what-app-users-cant-change) in the same
-way.
+Refresh tokens must [work only once](#refresh-tokens) there too, in both realms.
+The realm `app` must be [closed](#what-app-users-cant-change) in the same way,
+and the realm `staff` must ask for a [second factor](#second-factor-for-staff).
+
+The administrators in the realm `master` need one too, because they can take it
+away from everybody else. Give each of them an authenticator app (**Configure
+OTP**): `admin-cli` then asks for the code as well. It never asks for a passkey,
+so whoever uses one there must first switch off **Direct access grants** of that
+client.
 
 For the mails it needs a real mail server, a sender domain with SPF and DKIM,
 the same [start option](#mails) and the product's name as `displayName` of the

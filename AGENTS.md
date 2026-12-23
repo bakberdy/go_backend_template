@@ -21,6 +21,9 @@ and say why instead of shipping the unsafe version.
   `httpapi/router.go`, apart from `/healthz` and `/readyz`. Another address that
   answers without sign-in shows nothing private, and `docs/design.md` says why
   it is open.
+- **Second factor:** a password alone never opens `/admin`. `httpapi/router.go`
+  asks for a passkey or an authenticator app on every address with a role, apart
+  from `/internal`.
 - **Whose data:** a role alone is not enough. When data belongs to a person,
   check that it is the caller's own. Who is calling comes from the token, never
   from the address or the body. Only `/internal` takes the ID of another person,
@@ -53,8 +56,8 @@ and say why instead of shipping the unsafe version.
   the cause.
 
 Every address that needs sign-in has tests that refuse a caller without a token,
-with the wrong role and, where data belongs to a person, a caller who asks for
-someone else's.
+with the wrong role, without a second factor under `/admin` and, where data
+belongs to a person, a caller who asks for someone else's.
 
 Before a change is finished, read its diff once as an attacker would, and run
 in the folder of each changed service:

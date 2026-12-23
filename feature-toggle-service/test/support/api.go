@@ -74,7 +74,8 @@ func Serve(t *testing.T, options httpapi.Options) *API {
 }
 
 // roleHeader signs a request in with the roles of its X-Test-Roles header. The
-// person is Test Person, or the one in X-Test-Name.
+// person is Test Person, or the one in X-Test-Name. The caller has a second
+// factor, unless the request has the header X-Test-Password-Only.
 type roleHeader struct{}
 
 func (roleHeader) Authenticate(r *http.Request) (auth.Caller, error) {
@@ -83,7 +84,12 @@ func (roleHeader) Authenticate(r *http.Request) (auth.Caller, error) {
 		return auth.Caller{}, auth.ErrUnauthenticated
 	}
 	name := cmp.Or(r.Header.Get("X-Test-Name"), "Test Person")
-	return auth.Caller{ID: "id of " + name, Name: name, Roles: strings.Split(roles, ",")}, nil
+	return auth.Caller{
+		ID:           "id of " + name,
+		Name:         name,
+		Roles:        strings.Split(roles, ","),
+		SecondFactor: r.Header.Get("X-Test-Password-Only") == "",
+	}, nil
 }
 
 // Send sends a request with a JSON body. Headers are names followed by values.

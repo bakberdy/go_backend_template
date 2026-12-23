@@ -34,6 +34,17 @@ func (a *api) requireRole(roles []string, next http.Handler) http.Handler {
 	}))
 }
 
+// requireSecondFactor refuses a person who signed in with a password alone.
+func requireSecondFactor(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !auth.CallerFrom(r.Context()).SecondFactor {
+			writeError(w, http.StatusForbidden, errorBody{Code: "second_factor_required", Message: "Sign in again with your passkey or authenticator app."})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // signIn puts the caller into the context of the request, or refuses the
 // request when authenticator doesn't accept it.
 func (a *api) signIn(authenticator auth.Authenticator, next http.Handler) http.Handler {

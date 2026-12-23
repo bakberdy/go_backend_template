@@ -31,6 +31,9 @@ type Caller struct {
 	// app or admin panel that a person uses.
 	Client string
 	Roles  []string
+	// SecondFactor means that a person signed in with more than a password: also
+	// with a passkey or an authenticator app. A service never has one.
+	SecondFactor bool
 }
 
 // HasAny reports whether the caller has at least one of roles.

@@ -150,6 +150,36 @@ func TestKeycloak(t *testing.T) {
 	}
 }
 
+func TestSecondFactor(t *testing.T) {
+	t.Parallel()
+	key := newKey(t)
+	keycloak := auth.NewKeycloak(testIssuer, newKeyServer(t, "key-1", key).URL)
+	authenticate := func(changes map[string]any) (auth.Caller, error) {
+		return keycloak.Authenticate(request("Bearer " + sign(t, jose.RS256, key, claimsWith(changes))))
+	}
+
+	for _, tt := range []struct {
+		name   string
+		claims map[string]any
+		want   bool
+	}{
+		{"passkey", map[string]any{"amr": []string{"pwd", "pop"}}, true},
+		{"authenticator app", map[string]any{"amr": []string{"pwd", "otp"}}, true},
+		{"password alone", map[string]any{"amr": []string{"pwd"}}, false},
+		{"unknown method", map[string]any{"amr": []string{"pwd", "OTP", "sms"}}, false},
+		{"nothing in it", map[string]any{"amr": []string{}}, false},
+		{"null", map[string]any{"amr": nil}, false},
+		{"no claim", nil, false},
+	} {
+		if caller, err := authenticate(tt.claims); err != nil || caller.SecondFactor != tt.want {
+			t.Errorf("%s: second factor %v, error %v, want %v", tt.name, caller.SecondFactor, err, tt.want)
+		}
+	}
+	if _, err := authenticate(map[string]any{"amr": "otp"}); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Errorf("a text instead of a list: error %v, want ErrUnauthenticated", err)
+	}
+}
+
 func TestNewKeysWorkWithoutARestart(t *testing.T) {
 	t.Parallel()
 	oldKey, newKey := newKey(t), newKey(t)
@@ -221,6 +251,9 @@ func TestRealKeycloak(t *testing.T) {
 		caller, err := keycloak.Authenticate(request("Bearer " + tt.token))
 		if err != nil || caller.ID == "" || caller.Name != tt.name || caller.Client != tt.client || !slices.Equal(caller.Roles, []string{tt.role}) {
 			t.Errorf("%s: caller = %+v, error %v", tt.name, caller, err)
+		}
+		if person := tt.client == "local-cli"; caller.SecondFactor != person {
+			t.Errorf("%s: second factor %v, want %v", tt.name, caller.SecondFactor, person)
 		}
 	}
 	for name, token := range map[string]string{

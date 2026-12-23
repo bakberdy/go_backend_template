@@ -7,6 +7,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"user-group-service/internal/auth"
 	"user-group-service/internal/group"
@@ -44,7 +45,12 @@ func New(o Options) http.Handler {
 
 	mux := http.NewServeMux()
 	handle := func(pattern string, roles []string, h handler) {
-		mux.Handle(pattern, a.requireRole(roles, a.handle(h)))
+		next := a.handle(h)
+		// Only services come without a second factor.
+		if _, path, _ := strings.Cut(pattern, " "); !strings.HasPrefix(path, "/internal/") {
+			next = requireSecondFactor(next)
+		}
+		mux.Handle(pattern, a.requireRole(roles, next))
 	}
 
 	handle("GET /admin/groups", readers, a.listGroups)

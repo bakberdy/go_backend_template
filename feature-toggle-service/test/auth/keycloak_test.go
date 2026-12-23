@@ -150,6 +150,36 @@ func TestKeycloak(t *testing.T) {
 	}
 }
 
+func TestSecondFactor(t *testing.T) {
+	t.Parallel()
+	key := newKey(t)
+	keycloak := auth.NewKeycloak(testIssuer, newKeyServer(t, "key-1", key).URL)
+	authenticate := func(changes map[string]any) (auth.Caller, error) {
+		return keycloak.Authenticate(request("Bearer " + sign(t, jose.RS256, key, claimsWith(changes))))
+	}
+
+	for _, tt := range []struct {
+		name   string
+		claims map[string]any
+		want   bool
+	}{
+		{"passkey", map[string]any{"amr": []string{"pwd", "pop"}}, true},
+		{"authenticator app", map[string]any{"amr": []string{"pwd", "otp"}}, true},
+		{"password alone", map[string]any{"amr": []string{"pwd"}}, false},
+		{"unknown method", map[string]any{"amr": []string{"pwd", "OTP", "sms"}}, false},
+		{"nothing in it", map[string]any{"amr": []string{}}, false},
+		{"null", map[string]any{"amr": nil}, false},
+		{"no claim", nil, false},
+	} {
+		if caller, err := authenticate(tt.claims); err != nil || caller.SecondFactor != tt.want {
+			t.Errorf("%s: second factor %v, error %v, want %v", tt.name, caller.SecondFactor, err, tt.want)
+		}
+	}
+	if _, err := authenticate(map[string]any{"amr": "otp"}); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Errorf("a text instead of a list: error %v, want ErrUnauthenticated", err)
+	}
+}
+
 func TestNewKeysWorkWithoutARestart(t *testing.T) {
 	t.Parallel()
 	oldKey, newKey := newKey(t), newKey(t)
@@ -229,7 +259,8 @@ func TestRealKeycloak(t *testing.T) {
 		{app, customer, "Clara Test", "local-cli", nil},
 	} {
 		caller, err := tt.realm.Authenticate(request("Bearer " + tt.token))
-		if err != nil || caller.ID == "" || caller.Name != tt.name || caller.Client != tt.client || !slices.Equal(caller.Roles, tt.roles) {
+		employee := tt.realm == staff && tt.client == "local-cli"
+		if err != nil || caller.ID == "" || caller.Name != tt.name || caller.Client != tt.client || !slices.Equal(caller.Roles, tt.roles) || caller.SecondFactor != employee {
 			t.Errorf("%s: caller = %+v, error %v", tt.name, caller, err)
 		}
 	}
@@ -292,9 +323,39 @@ func TestAppUsersChangeOnlyTheirPassword(t *testing.T) {
 		}
 	}
 
-	token := support.PersonToken(t, "app", "customer@example.com", "access_token")
+	wantNoAccountPages(t, "app", support.PersonToken(t, "app", "customer@example.com", "access_token"))
+}
+
+// TestStaffNeedASecondFactor checks the development realm staff: a password alone
+// gives no token and doesn't reach the pages that could take the second factor
+// away. A Keycloak created before this setting has to start again from nothing:
+// keycloak/README.md says how.
+func TestStaffNeedASecondFactor(t *testing.T) {
+	token := support.PanelToken(t, "viewer")
+	if token == "" {
+		t.Fatal("the password alone signs in at the admin panel")
+	}
+	issuer := support.KeycloakURL(t) + "/realms/staff"
+	caller, err := auth.NewKeycloak(issuer, issuer+"/protocol/openid-connect/certs").Authenticate(request("Bearer " + token))
+	if err != nil || caller.Name != "Vera Test" || caller.Client != "admin-panel" || !caller.SecondFactor {
+		t.Errorf("password and code: caller = %+v, error %v", caller, err)
+	}
+
+	for _, client := range []string{"admin-cli", "admin-panel", "security-admin-console"} {
+		if refusal := support.PasswordRefusal(t, "staff", client, "viewer"); refusal == "" {
+			t.Errorf("%s gives a token for the password alone", client)
+		}
+	}
+	wantNoAccountPages(t, "staff", token)
+	wantNoAccountPages(t, "staff", support.PersonToken(t, "staff", "viewer", "access_token"))
+}
+
+// wantNoAccountPages checks that Keycloak's account pages and their API are
+// switched off in a realm.
+func wantNoAccountPages(t *testing.T, realm, token string) {
+	t.Helper()
 	for _, page := range []string{"", "/sessions/devices", "/credentials"} {
-		r, err := http.NewRequest("GET", support.KeycloakURL(t)+"/realms/app/account"+page, nil)
+		r, err := http.NewRequest("GET", support.KeycloakURL(t)+"/realms/"+realm+"/account"+page, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -306,7 +367,7 @@ func TestAppUsersChangeOnlyTheirPassword(t *testing.T) {
 		}
 		answer.Body.Close()
 		if answer.StatusCode != http.StatusNotFound {
-			t.Errorf("account%s: status %d, want 404", page, answer.StatusCode)
+			t.Errorf("realm %s, account%s: status %d, want 404", realm, page, answer.StatusCode)
 		}
 	}
 }

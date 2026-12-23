@@ -87,7 +87,8 @@ database only until the toggles were loaded once.
 | `publisher` | Also make changes in production |
 | `toggle-reader` | Use the internal API. For services |
 
-The apps need no role. `AUTH_MODE=none` gives every request all roles.
+The apps need no role. `AUTH_MODE=none` gives every request all roles and a
+second factor.
 
 ## Sign-in
 
@@ -100,6 +101,11 @@ The service checks each access token by itself: signature, issuer, audience
 - `/feature-toggles` also works without a token. A wrong or expired one is
   refused: a user whose sign-in has ended must not silently get the values of
   nobody.
+- Under `/admin` a password alone is not enough. The claim `amr` must say that
+  the person also used a passkey (`pop`) or an authenticator app (`otp`).
+  Otherwise the answer is `403` with the code `second_factor_required`, and the
+  person signs in again. Services have no second factor, so none gets in there.
+  [Keycloak](../../keycloak/README.md#second-factor-for-staff) sets it up.
 - It downloads Keycloak's public keys at the first request and keeps them.
   While Keycloak is down, tokens signed with known keys still work; if the keys
   can't be loaded, the answer is `503`, not `401`.
