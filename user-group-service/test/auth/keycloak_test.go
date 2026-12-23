@@ -67,7 +67,7 @@ func request(authorization string) *http.Request {
 
 func claimsWith(changes map[string]any) map[string]any {
 	c := map[string]any{
-		"iss": testIssuer, "sub": "user-1", "typ": "Bearer", "name": "Test Person", "azp": "admin-panel",
+		"iss": testIssuer, "sub": "user-1", "typ": "Bearer", "name": "Test Person", "preferred_username": "test", "azp": "admin-panel",
 		"aud": []string{"account", "user-group-service"}, "exp": time.Now().Add(time.Minute).Unix(),
 		"resource_access": map[string]any{
 			"user-group-service": map[string]any{"roles": []string{auth.RoleViewer}},
@@ -117,9 +117,13 @@ func TestKeycloak(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Roles of other services must not count.
-	if caller.ID != "user-1" || caller.Name != "Test Person" || caller.Client != "admin-panel" ||
+	if caller.ID != "user-1" || caller.Name != "Test Person" || caller.Username != "test" || caller.Client != "admin-panel" ||
 		!slices.Equal(caller.Roles, []string{auth.RoleViewer}) {
 		t.Fatalf("caller = %+v", caller)
+	}
+	// The user name can be an e-mail address, so it never fills in for the name.
+	if caller, err := keycloak.Authenticate(request(bearer(map[string]any{"name": nil}))); err != nil || caller.Name != "" || caller.Username != "test" {
+		t.Errorf("without a name: caller = %+v, error %v", caller, err)
 	}
 
 	refused := map[string]string{
@@ -242,18 +246,18 @@ func TestRealKeycloak(t *testing.T) {
 	issuer := support.KeycloakURL(t) + "/realms/staff"
 	keycloak := auth.NewKeycloak(issuer, issuer+"/protocol/openid-connect/certs", publicURL)
 
-	for _, tt := range []struct{ token, name, client, role string }{
-		{support.PersonToken(t, "staff", "viewer", "access_token"), "Vera Test", "local-cli", auth.RoleViewer},
-		{support.PersonToken(t, "staff", "editor", "access_token"), "Egor Test", "local-cli", auth.RoleEditor},
-		{support.PersonToken(t, "staff", "publisher", "access_token"), "Petra Test", "local-cli", auth.RolePublisher},
-		{support.ServiceToken(t), "service-account-feature-toggle-service", "feature-toggle-service", auth.RoleGroupReader},
+	for _, tt := range []struct{ token, name, username, client, role string }{
+		{support.PersonToken(t, "staff", "viewer", "access_token"), "Vera Test", "viewer", "local-cli", auth.RoleViewer},
+		{support.PersonToken(t, "staff", "editor", "access_token"), "Egor Test", "editor", "local-cli", auth.RoleEditor},
+		{support.PersonToken(t, "staff", "publisher", "access_token"), "Petra Test", "publisher", "local-cli", auth.RolePublisher},
+		{support.ServiceToken(t), "", "service-account-feature-toggle-service", "feature-toggle-service", auth.RoleGroupReader},
 	} {
 		caller, err := keycloak.Authenticate(request("Bearer " + tt.token))
-		if err != nil || caller.ID == "" || caller.Name != tt.name || caller.Client != tt.client || !slices.Equal(caller.Roles, []string{tt.role}) {
-			t.Errorf("%s: caller = %+v, error %v", tt.name, caller, err)
+		if err != nil || caller.ID == "" || caller.Name != tt.name || caller.Username != tt.username || caller.Client != tt.client || !slices.Equal(caller.Roles, []string{tt.role}) {
+			t.Errorf("%s: caller = %+v, error %v", tt.username, caller, err)
 		}
 		if person := tt.client == "local-cli"; caller.SecondFactor != person {
-			t.Errorf("%s: second factor %v, want %v", tt.name, caller.SecondFactor, person)
+			t.Errorf("%s: second factor %v, want %v", tt.username, caller.SecondFactor, person)
 		}
 	}
 	for name, token := range map[string]string{

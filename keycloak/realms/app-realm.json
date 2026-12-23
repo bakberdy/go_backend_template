@@ -178,6 +178,17 @@
       },
       "protocolMappers": [
         {
+          "name": "account-service accepts these tokens",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "account-service",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
           "name": "feature-toggle-service accepts these tokens",
           "protocol": "openid-connect",
           "protocolMapper": "oidc-audience-mapper",
@@ -211,6 +222,17 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": true,
       "protocolMappers": [
+        {
+          "name": "account-service accepts these tokens",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "account-service",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
         {
           "name": "feature-toggle-service accepts these tokens",
           "protocol": "openid-connect",

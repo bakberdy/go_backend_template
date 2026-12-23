@@ -1,8 +1,11 @@
 package httpapi_test
 
 import (
+	"net/http"
 	"testing"
 
+	"feature-toggle-service/internal/auth"
+	"feature-toggle-service/internal/httpapi"
 	"feature-toggle-service/test/support"
 )
 
@@ -50,5 +53,22 @@ func TestHistoryAndRestore(t *testing.T) {
 	api.WantError(404, "toggle_not_found", "GET", "/admin/feature-toggles/unknown/history", "")
 	for _, before := range []string{"0", "-1", "x"} {
 		api.WantError(400, "bad_request", "GET", path+"/history?before="+before, "")
+	}
+}
+
+// nameless signs in somebody who has no name in Keycloak.
+type nameless struct{}
+
+func (nameless) Authenticate(*http.Request) (auth.Caller, error) {
+	return auth.Caller{ID: "u-2", Username: "vera", Roles: []string{auth.RoleEditor}, SecondFactor: true}, nil
+}
+
+func TestHistoryNamesSomebodyWithoutAName(t *testing.T) {
+	t.Parallel()
+	api := serveFake(t, func(o *httpapi.Options) { o.Authenticator = nameless{} })
+	api.Want(200, "POST", "/admin/feature-toggles/badge/archive", "")
+	last := api.Want(200, "GET", "/admin/feature-toggles/badge/history", "")["changes"].([]any)[0].(map[string]any)
+	if by := support.JSON(t, last["changed_by"]); by != `{"id":"u-2","name":"vera"}` {
+		t.Errorf("changed by %s, want the user name", by)
 	}
 }

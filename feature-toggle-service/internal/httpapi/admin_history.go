@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"net/http"
 	"strconv"
 	"time"
@@ -57,5 +58,5 @@ func (a *api) restoreToggle(w http.ResponseWriter, r *http.Request) error {
 // actor is who the history names for a change.
 func actor(r *http.Request) toggle.Actor {
 	caller := auth.CallerFrom(r.Context())
-	return toggle.Actor{ID: caller.ID, Name: caller.Name}
+	return toggle.Actor{ID: caller.ID, Name: cmp.Or(caller.Name, caller.Username)}
 }

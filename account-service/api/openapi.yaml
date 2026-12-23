@@ -1,0 +1,101 @@
+openapi: 3.1.0
+info:
+  title: Account service
+  version: 1.0.0
+  description: >
+    For the apps. Every address is about the signed-in user, and no request names
+    a user. Every error has the Error shape.
+servers:
+  - url: http://127.0.0.1:8083
+security: [{ appToken: [] }, { deviceToken: [], deviceSignature: [] }]
+paths:
+  /profile:
+    parameters:
+      - name: X-Debug-User-Id
+        in: header
+        description: The signed-in user. Works only with AUTH_MODE=none; otherwise it has no effect.
+        schema: { type: string }
+    get:
+      summary: Get the profile
+      responses:
+        "200": { $ref: "#/components/responses/Profile" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      summary: Replace the profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [display_name]
+              properties:
+                display_name:
+                  type: string
+                  description: >
+                    2 to 40 Unicode code points without the spaces around them,
+                    which are dropped. Hidden characters, such as a line break,
+                    are refused.
+            example: { display_name: Clara Test }
+      responses:
+        "200": { $ref: "#/components/responses/Profile" }
+        default: { $ref: "#/components/responses/Error" }
+  /healthz:
+    get:
+      summary: The process runs
+      security: []
+      responses:
+        "204": { description: It runs }
+  /readyz:
+    get:
+      summary: The service can answer requests
+      security: []
+      responses:
+        "204": { description: It can }
+        "503": { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    appToken: { type: http, scheme: bearer, bearerFormat: JWT, description: Access token of the app realm }
+    deviceToken: { type: http, scheme: DPoP, description: The same token if it is tied to the key of a device }
+    deviceSignature:
+      type: apiKey
+      in: header
+      name: DPoP
+      description: >
+        A signature of that key for this request (RFC 9449): a JWT of the type
+        dpop+jwt with ES256, the public key in jwk, and jti, htm, htu (the
+        address without its query), ath and iat (at most a minute old).
+  responses:
+    Profile:
+      description: The profile as it is saved now
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Profile" }
+          example: { display_name: Clara Test }
+    Error:
+      description: >
+        400 bad request, 401 not signed in, 413 too large, 422
+        `invalid_display_name` (too short or too long) or
+        `display_name_not_allowed` (hidden characters), 503 sign-in can't be
+        checked
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: invalid_display_name, message: The name must have 2 to 40 characters. }
+  schemas:
+    Profile:
+      type: object
+      required: [display_name]
+      properties:
+        display_name:
+          type: string
+          description: >
+            Until the user saves one, the name from the registration. Empty if
+            that can't be a display name.
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string, description: For developers; the app shows its own text }
