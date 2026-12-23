@@ -10,8 +10,11 @@ import (
 
 func TestLoad(t *testing.T) {
 	valid := map[string]string{"ENVIRONMENT": "development", "AUTH_MODE": "none", "DATABASE_URL": "postgres://x"}
-	keycloak := map[string]string{"AUTH_MODE": "keycloak", "OIDC_ISSUER": "http://localhost/realms/staff"}
-	production := map[string]string{"ENVIRONMENT": "production", "AUTH_MODE": "keycloak", "OIDC_ISSUER": "https://id.example.com/realms/staff"}
+	keycloak := map[string]string{"AUTH_MODE": "keycloak", "OIDC_ISSUER": "http://localhost/realms/staff", "PUBLIC_URL": "http://localhost:8081"}
+	production := map[string]string{
+		"ENVIRONMENT": "production", "AUTH_MODE": "keycloak", "OIDC_ISSUER": "https://id.example.com/realms/staff",
+		"PUBLIC_URL": "https://groups.example.com",
+	}
 	for _, tt := range []struct {
 		name          string
 		base          map[string]string // on top of valid
@@ -24,12 +27,15 @@ func TestLoad(t *testing.T) {
 		{"environment has no default", keycloak, "ENVIRONMENT", "", "ENVIRONMENT must be"},
 		{"database", nil, "DATABASE_URL", "", "DATABASE_URL is required"},
 		{"keycloak", keycloak, "", "", ""},
+		{"public address", keycloak, "PUBLIC_URL", "", "PUBLIC_URL must be"},
+		{"public address without a scheme", keycloak, "PUBLIC_URL", "groups.example.com", "PUBLIC_URL must be"},
 		{"issuer", keycloak, "OIDC_ISSUER", "", "OIDC_ISSUER must be"},
 		{"keys", keycloak, "OIDC_KEYS_URL", "http://keycloak:8080/certs", ""},
 		{"keys without a scheme", keycloak, "OIDC_KEYS_URL", "keycloak:8080/certs", "OIDC_KEYS_URL must be"},
 		{"keys with another scheme", keycloak, "OIDC_KEYS_URL", "ftp://keycloak/certs", "OIDC_KEYS_URL must be"},
 		{"production", production, "", "", ""},
 		{"production with other keys", production, "OIDC_KEYS_URL", "https://keycloak.internal/certs", ""},
+		{"production needs https for its public address", production, "PUBLIC_URL", "http://groups.example.com", "PUBLIC_URL must use https"},
 		{"production needs https", production, "OIDC_ISSUER", "http://id.example.com/realms/staff", "OIDC_ISSUER must use https"},
 		{"production needs https for the keys", production, "OIDC_KEYS_URL", "http://keycloak:8080/certs", "OIDC_KEYS_URL must use https"},
 	} {
@@ -53,7 +59,7 @@ func TestLoad(t *testing.T) {
 func TestDefaults(t *testing.T) {
 	settings := map[string]string{
 		"ENVIRONMENT": "development", "AUTH_MODE": "keycloak", "DATABASE_URL": "postgres://x",
-		"OIDC_ISSUER": "http://localhost:8180/realms/staff/",
+		"OIDC_ISSUER": "http://localhost:8180/realms/staff/", "PUBLIC_URL": "http://localhost:8081/",
 	}
 	load := func() config.Config {
 		c, err := config.Load(func(key string) string { return settings[key] })
@@ -68,6 +74,9 @@ func TestDefaults(t *testing.T) {
 	}
 	if c.OIDCIssuer != "http://localhost:8180/realms/staff" || c.OIDCKeysURL != c.OIDCIssuer+"/protocol/openid-connect/certs" {
 		t.Errorf("issuer %s, keys %s", c.OIDCIssuer, c.OIDCKeysURL)
+	}
+	if c.PublicURL != "http://localhost:8081" {
+		t.Errorf("public address %s, want it without the last slash", c.PublicURL)
 	}
 
 	settings["HTTP_ADDR"], settings["OIDC_KEYS_URL"] = ":80", "http://keycloak/certs"

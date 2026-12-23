@@ -34,10 +34,13 @@ curl -OJ $api/admin/groups/beta_testers/members.txt
 Start [Keycloak](../keycloak/README.md), then run the service with:
 
 ```bash
-ENVIRONMENT=development AUTH_MODE=keycloak OIDC_ISSUER=http://localhost:8180/realms/staff DATABASE_URL=postgres://usergroup:usergroup@127.0.0.1:5441/usergroup go run ./cmd/server
+ENVIRONMENT=development AUTH_MODE=keycloak PUBLIC_URL=http://127.0.0.1:8081 OIDC_ISSUER=http://localhost:8180/realms/staff DATABASE_URL=postgres://usergroup:usergroup@127.0.0.1:5441/usergroup go run ./cmd/server
 ```
 
-Every request then needs the header `Authorization: Bearer <access token>`.
+Every request then needs the header `Authorization: Bearer <access token>`. A
+token that is [tied to a device](docs/design.md#sign-in) comes as
+`Authorization: DPoP <access token>`, together with a signature in the header
+`DPoP`.
 
 ## Settings
 
@@ -48,6 +51,7 @@ Every request then needs the header `Authorization: Bearer <access token>`.
 | `OIDC_ISSUER` | Address of the Keycloak realm, exactly as its tokens name it. Required with `keycloak`; `https` in production |
 | `OIDC_KEYS_URL` | Where to download the public keys, if the service reaches Keycloak by another address; `https` in production. Default: the `certs` address of the issuer |
 | `DATABASE_URL` | PostgreSQL address. Required; with `sslmode=verify-full` in production |
+| `PUBLIC_URL` | Address of this service for its callers, exactly as they write it, such as `https://groups.example.com`. [Devices sign it](docs/design.md#sign-in). Required with `keycloak`; `https` in production |
 | `HTTP_ADDR` | Where to listen. Default `127.0.0.1:8081` |
 
 With `AUTH_MODE=none` everyone who reaches the service can do everything, so

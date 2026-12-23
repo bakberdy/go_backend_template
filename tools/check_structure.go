@@ -30,7 +30,8 @@ const (
 		internal/httpapi/router.go internal/httpapi/middleware.go
 		internal/httpapi/health.go internal/httpapi/errors.go internal/httpapi/json.go
 		internal/postgres/store.go internal/postgres/migrate.go
-		internal/auth/auth.go internal/auth/keycloak.go internal/auth/noauth.go
+		internal/auth/auth.go internal/auth/keycloak.go internal/auth/proof.go
+		internal/auth/noauth.go
 		internal/config/config.go`
 
 	// A service may also have internal/<system>client and test/<system>client.
@@ -44,7 +45,8 @@ const (
 	// copies have the same text in every service that has them, apart from the
 	// service's name.
 	copies = `
-		internal/auth/keycloak.go internal/auth/service_token.go
+		internal/auth/keycloak.go internal/auth/proof.go
+		internal/auth/service_token.go
 		internal/httpapi/middleware.go
 		internal/httpapi/health.go internal/httpapi/json.go
 		internal/postgres/migrate.go`

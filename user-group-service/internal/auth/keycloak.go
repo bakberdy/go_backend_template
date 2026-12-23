@@ -23,15 +23,18 @@ const clientID = "user-group-service"
 // Keycloak signs callers in with the access tokens of one Keycloak realm. It
 // checks tokens by itself and asks Keycloak only for its public keys.
 type Keycloak struct {
-	verifier *oidc.IDTokenVerifier
+	verifier  *oidc.IDTokenVerifier
+	publicURL string
 }
 
 // NewKeycloak trusts the tokens of issuer that are signed with the keys at
-// keysURL. It makes no request, so the service can start before Keycloak.
-func NewKeycloak(issuer, keysURL string) *Keycloak {
+// keysURL. publicURL is the address of this service for the apps, which their
+// devices sign. NewKeycloak makes no request, so the service can start before
+// Keycloak.
+func NewKeycloak(issuer, keysURL, publicURL string) *Keycloak {
 	client := &http.Client{Timeout: 5 * time.Second, Transport: &keysTransport{}}
 	keys := oidc.NewRemoteKeySet(oidc.ClientContext(context.Background(), client), keysURL)
-	return &Keycloak{verifier: oidc.NewVerifier(issuer, keySet{keys}, &oidc.Config{
+	return &Keycloak{publicURL: publicURL, verifier: oidc.NewVerifier(issuer, keySet{keys}, &oidc.Config{
 		ClientID:             clientID,
 		SupportedSigningAlgs: []string{oidc.RS256},
 	})}
@@ -47,15 +50,24 @@ type claims struct {
 	PreferredUsername string `json:"preferred_username"`
 	AuthorizedParty   string `json:"azp"`
 	// Methods are the ways in which the person signed in, the password included.
-	Methods        []string `json:"amr"`
+	Methods []string `json:"amr"`
+	// Confirmation holds the thumbprint of the key that the token is tied to.
+	Confirmation struct {
+		Key string `json:"jkt"`
+	} `json:"cnf"`
 	ResourceAccess map[string]struct {
 		Roles []string `json:"roles"`
 	} `json:"resource_access"`
 }
 
+// Authenticate accepts plain tokens as Bearer and tokens tied to the key of a
+// device as DPoP. A tied token counts only with the signature of its key for this
+// request, so a copy of the token alone opens nothing. That is why neither kind
+// may pass for the other.
 func (k *Keycloak) Authenticate(r *http.Request) (Caller, error) {
 	scheme, raw, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	if !strings.EqualFold(scheme, "Bearer") || raw == "" {
+	tied := strings.EqualFold(scheme, "DPoP")
+	if raw == "" || !tied && !strings.EqualFold(scheme, "Bearer") {
 		return Caller{}, ErrUnauthenticated
 	}
 
@@ -72,9 +84,19 @@ func (k *Keycloak) Authenticate(r *http.Request) (Caller, error) {
 	if err := token.Claims(&c); err != nil {
 		return Caller{}, fmt.Errorf("%w: %w", ErrUnauthenticated, err)
 	}
+	kind, key := "Bearer", ""
+	if tied {
+		kind = "DPoP"
+		if key, err = provenKey(r, k.publicURL+r.URL.EscapedPath(), raw); err != nil {
+			return Caller{}, fmt.Errorf("%w: %w", ErrUnauthenticated, err)
+		}
+	}
 	// Keycloak signs ID tokens with the same keys; only access tokens count.
-	if c.Type != "Bearer" || token.Subject == "" || c.AuthorizedParty == "" {
-		return Caller{}, fmt.Errorf("%w: not an access token", ErrUnauthenticated)
+	if c.Type != kind || token.Subject == "" || c.AuthorizedParty == "" {
+		return Caller{}, fmt.Errorf("%w: not an access token for %s", ErrUnauthenticated, kind)
+	}
+	if c.Confirmation.Key != key {
+		return Caller{}, fmt.Errorf("%w: the token is tied to another key", ErrUnauthenticated)
 	}
 	name := c.Name
 	if name == "" {

@@ -14,11 +14,12 @@ func TestLoad(t *testing.T) {
 	}
 	keycloak := map[string]string{
 		"AUTH_MODE": "keycloak", "OIDC_ISSUER": "http://localhost/realms/staff", "OIDC_CLIENT_SECRET": "secret",
-		"APP_OIDC_ISSUER": "http://localhost/realms/app",
+		"APP_OIDC_ISSUER": "http://localhost/realms/app", "PUBLIC_URL": "http://localhost:8082",
 	}
 	production := map[string]string{
 		"ENVIRONMENT": "production", "AUTH_MODE": "keycloak", "OIDC_ISSUER": "https://id.example.com/realms/staff",
 		"OIDC_CLIENT_SECRET": "secret", "APP_OIDC_ISSUER": "https://id.example.com/realms/app", "USER_GROUP_SERVICE_URL": "https://groups.internal",
+		"PUBLIC_URL": "https://toggles.example.com",
 	}
 	for _, tt := range []struct {
 		name          string
@@ -34,6 +35,8 @@ func TestLoad(t *testing.T) {
 		{"user groups", nil, "USER_GROUP_SERVICE_URL", "", "USER_GROUP_SERVICE_URL must be"},
 		{"user groups without a scheme", nil, "USER_GROUP_SERVICE_URL", "localhost:8081", "USER_GROUP_SERVICE_URL must be"},
 		{"keycloak", keycloak, "", "", ""},
+		{"public address", keycloak, "PUBLIC_URL", "", "PUBLIC_URL must be"},
+		{"public address without a scheme", keycloak, "PUBLIC_URL", "toggles.example.com", "PUBLIC_URL must be"},
 		{"issuer", keycloak, "OIDC_ISSUER", "", "OIDC_ISSUER must be"},
 		{"issuer of the app users", keycloak, "APP_OIDC_ISSUER", "", "APP_OIDC_ISSUER must be"},
 		{"secret", keycloak, "OIDC_CLIENT_SECRET", "", "OIDC_CLIENT_SECRET is required"},
@@ -43,6 +46,7 @@ func TestLoad(t *testing.T) {
 		{"own token without a scheme", keycloak, "OIDC_TOKEN_URL", "keycloak:8080/token", "OIDC_TOKEN_URL must be"},
 		{"production", production, "", "", ""},
 		{"production with other keys", production, "OIDC_KEYS_URL", "https://keycloak.internal/certs", ""},
+		{"production needs https for its public address", production, "PUBLIC_URL", "http://toggles.example.com", "PUBLIC_URL must use https"},
 		{"production needs https", production, "OIDC_ISSUER", "http://id.example.com/realms/staff", "OIDC_ISSUER must use https"},
 		{"production needs https for the apps", production, "APP_OIDC_ISSUER", "http://id.example.com/realms/app", "APP_OIDC_ISSUER must use https"},
 		{"production needs https for the keys", production, "OIDC_KEYS_URL", "http://keycloak:8080/certs", "OIDC_KEYS_URL must use https"},
@@ -74,10 +78,12 @@ func TestDefaults(t *testing.T) {
 	settings := map[string]string{
 		"ENVIRONMENT": "development", "AUTH_MODE": "keycloak", "DATABASE_URL": "postgres://x", "USER_GROUP_SERVICE_URL": "http://groups",
 		"OIDC_ISSUER": "http://localhost:8180/realms/staff/", "OIDC_CLIENT_SECRET": "secret", "APP_OIDC_ISSUER": "http://localhost:8180/realms/app/",
+		"PUBLIC_URL": "http://localhost:8082/",
 	}
 	want := config.Config{
 		Environment: "development", AuthMode: "keycloak", DatabaseURL: "postgres://x", UserGroupServiceURL: "http://groups",
 		HTTPAddr:         "127.0.0.1:8082", // only this computer may reach the service
+		PublicURL:        "http://localhost:8082",
 		OIDCIssuer:       "http://localhost:8180/realms/staff",
 		OIDCKeysURL:      "http://localhost:8180/realms/staff/protocol/openid-connect/certs",
 		OIDCTokenURL:     "http://localhost:8180/realms/staff/protocol/openid-connect/token",

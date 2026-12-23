@@ -29,7 +29,9 @@ and say why instead of shipping the unsafe version.
   from the address or the body. Only `/internal` takes the ID of another person,
   and only from a service with the role for it.
 - **Tokens:** only `auth` checks them: signature, issuer, audience, expiry and
-  type. `AUTH_MODE=none` stays impossible in production.
+  type. A token tied to the key of a device counts only with a signature of that
+  key for the same request, and never as a plain token. `AUTH_MODE=none` stays
+  impossible in production.
 - **Input:** everything from outside is untrusted, answers of other services
   included. Check type, length and range, refuse unknown fields in requests, and
   limit the size of every body, upload and list.
@@ -98,7 +100,7 @@ user-group-service/
     group/             business rules: service.go, store.go, errors.go, a file per topic
     httpapi/           router.go, middleware.go, health.go, errors.go, json.go, handlers
     postgres/          store.go, migrate.go, migrations/, queries
-    auth/              who is calling: auth.go, keycloak.go, noauth.go
+    auth/              who is calling: auth.go, keycloak.go, proof.go, noauth.go
     config/            config.go: the settings
   test/                mirrors internal/
     support/           helpers and fakes
@@ -173,12 +175,14 @@ it together with `api/openapi.yaml`.
 - These files are copies: the text is the same in every service, apart from the
   service's name. Change them in all services at once. What only one service
   needs goes into another file.
-  - `auth/keycloak.go`, and `auth/service_token.go` in services that call others
+  - `auth/keycloak.go`, `auth/proof.go`, and `auth/service_token.go` in services
+    that call others
   - `httpapi/middleware.go`, `httpapi/health.go`, `httpapi/json.go`
   - `postgres/migrate.go`
 - The same job is done with the same library: `pgx` for PostgreSQL, `go-oidc`
-  for sign-in tokens, `oauth2` for the token of the service itself, the standard
-  library for the rest. Another library needs a reason in `docs/design.md`.
+  for sign-in tokens, `go-jose` for the signatures of devices, `oauth2` for the
+  token of the service itself, the standard library for the rest. Another library
+  needs a reason in `docs/design.md`.
 
 ## Every service behaves the same
 

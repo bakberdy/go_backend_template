@@ -26,6 +26,10 @@ type Config struct {
 	// UserGroupServiceURL is the address of user-group-service.
 	UserGroupServiceURL string
 
+	// PublicURL is the address of this service for its callers. An app signs it
+	// with the key of its device.
+	PublicURL string
+
 	// OIDCIssuer is the address of the Keycloak realm of people and services, as
 	// its tokens name it.
 	OIDCIssuer string
@@ -52,6 +56,7 @@ func Load(getenv func(string) string) (Config, error) {
 		// Only this computer can reach the service unless a setting opens it.
 		HTTPAddr:            cmp.Or(getenv("HTTP_ADDR"), "127.0.0.1:8082"),
 		UserGroupServiceURL: getenv("USER_GROUP_SERVICE_URL"),
+		PublicURL:           strings.TrimSuffix(getenv("PUBLIC_URL"), "/"),
 		OIDCIssuer:          issuer,
 		OIDCKeysURL:         cmp.Or(getenv("OIDC_KEYS_URL"), issuer+endpoints+"certs"),
 		OIDCTokenURL:        cmp.Or(getenv("OIDC_TOKEN_URL"), issuer+endpoints+"token"),
@@ -81,6 +86,7 @@ func Load(getenv func(string) string) (Config, error) {
 			report("AUTH_MODE=none is allowed only with ENVIRONMENT=development")
 		}
 	case AuthKeycloak:
+		checkAddress("PUBLIC_URL", c.PublicURL, "the address of this service for its callers")
 		checkAddress("OIDC_ISSUER", c.OIDCIssuer, "the address of a Keycloak realm")
 		checkAddress("APP_OIDC_ISSUER", c.AppOIDCIssuer, "the address of a Keycloak realm")
 		// If one isn't set, it starts with an issuer, which is checked already.

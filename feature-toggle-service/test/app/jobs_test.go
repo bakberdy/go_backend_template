@@ -69,6 +69,7 @@ func TestTokenIsRenewed(t *testing.T) {
 	service := start(t, map[string]string{
 		"AUTH_MODE": "keycloak", "DATABASE_URL": support.DatabaseURL(t), "USER_GROUP_SERVICE_URL": groups.URL, "OIDC_CLIENT_SECRET": "local-secret",
 		"OIDC_ISSUER": "http://127.0.0.1:1/realms/staff", "OIDC_TOKEN_URL": keycloak.URL, "APP_OIDC_ISSUER": "http://127.0.0.1:1/realms/app",
+		"PUBLIC_URL": publicURL,
 	})
 	begin := time.Now()
 	for asked.Load() < 4 && time.Since(begin) < 15*time.Second {

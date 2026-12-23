@@ -25,6 +25,10 @@ func run(ctx context.Context, settings map[string]string, log *support.Log) erro
 	return app.Run(ctx, func(name string) string { return settings[name] }, log.Logger())
 }
 
+// publicURL is another address than the real one of a service in these tests, as
+// if a proxy stood before it.
+const publicURL = "https://api.example.com/toggles"
+
 // instance is a running service.
 type instance struct {
 	t       *testing.T
@@ -148,6 +152,7 @@ func TestAsksForSignInWithoutKeycloak(t *testing.T) {
 	service := start(t, map[string]string{
 		"AUTH_MODE": "keycloak", "DATABASE_URL": support.DatabaseURL(t),
 		"OIDC_ISSUER": "https://127.0.0.1:1/realms/staff", "OIDC_CLIENT_SECRET": "local-secret", "APP_OIDC_ISSUER": "https://127.0.0.1:1/realms/app",
+		"PUBLIC_URL": publicURL,
 	})
 	for _, path := range []string{"/admin/feature-toggles", "/internal/feature-toggles/badge"} {
 		service.want(401, "unauthenticated", "GET", path, "")
@@ -165,7 +170,7 @@ func keycloakSettings(t *testing.T) map[string]string {
 	keycloak := support.KeycloakURL(t)
 	return map[string]string{
 		"AUTH_MODE": "keycloak", "DATABASE_URL": support.DatabaseURL(t), "OIDC_CLIENT_SECRET": "local-secret",
-		"OIDC_ISSUER": keycloak + "/realms/staff", "APP_OIDC_ISSUER": keycloak + "/realms/app",
+		"OIDC_ISSUER": keycloak + "/realms/staff", "APP_OIDC_ISSUER": keycloak + "/realms/app", "PUBLIC_URL": publicURL,
 	}
 }
 
@@ -232,6 +237,45 @@ func TestSignInWithRealKeycloak(t *testing.T) {
 	for _, secret := range append(groups.Tokens(), customer, editor, "local-secret", support.Subject(t, customer)) {
 		if strings.Contains(log, strings.TrimPrefix(secret, "Bearer ")) {
 			t.Errorf("the log has a token, a secret or a user: %s", log)
+		}
+	}
+}
+
+// TestTokenOfADevice signs an app user in on a phone. Keycloak ties the token to
+// the key of the phone, and the service wants a signature of that key.
+func TestTokenOfADevice(t *testing.T) {
+	t.Parallel()
+	phone, thief := support.NewDevice(t), support.NewDevice(t)
+	token := phone.Token("app", "customer@example.com")
+	settings := keycloakSettings(t)
+	settings["USER_GROUP_SERVICE_URL"] = support.StartUserGroupService(t, support.Subject(t, token)).URL
+	one := start(t, settings)
+	editor := "Bearer " + support.PersonToken(t, "staff", "editor", "access_token")
+	one.want(201, "", "POST", "/admin/categories", category, "Authorization", editor)
+	one.want(201, "", "POST", "/admin/feature-toggles", support.ToggleBody("badge", forTesters, 0), "Authorization", editor)
+	one.waitFor("/feature-toggles", 200, off)
+
+	const address = publicURL + "/feature-toggles"
+	proof := phone.Sign("GET", address, token, nil)
+	one.want(200, on, "GET", "/feature-toggles", "", "Authorization", "DPoP "+token, "DPoP", proof)
+	viewer, admin := phone.Token("staff", "viewer"), "/admin/feature-toggles"
+	one.want(200, "badge", "GET", admin, "", "Authorization", "DPoP "+viewer, "DPoP", phone.Sign("GET", publicURL+admin, viewer, nil))
+	for name, headers := range map[string][]string{
+		"copied token":                         {"Authorization", "DPoP " + token},
+		"copied token as a plain one":          {"Authorization", "Bearer " + token},
+		"copied token with the key of a thief": {"Authorization", "DPoP " + token, "DPoP", thief.Sign("GET", address, token, nil)},
+		"signature for another request":        {"Authorization", "DPoP " + token, "DPoP", phone.Sign("GET", one.address+"/feature-toggles", token, nil)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if status, answer := one.send("GET", "/feature-toggles", "", headers...); status != 401 || !strings.Contains(answer, "unauthenticated") {
+				t.Errorf("answer = %d %s, want 401", status, answer)
+			}
+		})
+	}
+	log := one.log.String()
+	for _, secret := range []string{token, proof, phone.Thumbprint(), support.Subject(t, token)} {
+		if strings.Contains(log, secret) {
+			t.Errorf("the log has a token, a signature, a key or a user: %s", log)
 		}
 	}
 }
@@ -380,7 +424,7 @@ func TestNeedsAnEncryptedDatabaseInProduction(t *testing.T) {
 			wantError(t, tt.reason, map[string]string{
 				"ENVIRONMENT": "production", "AUTH_MODE": "keycloak", "OIDC_ISSUER": "https://127.0.0.1:1/realms/staff",
 				"OIDC_CLIENT_SECRET": "local", "APP_OIDC_ISSUER": "https://127.0.0.1:1/realms/app",
-				"USER_GROUP_SERVICE_URL": "https://127.0.0.1:1", "DATABASE_URL": tt.address,
+				"USER_GROUP_SERVICE_URL": "https://127.0.0.1:1", "DATABASE_URL": tt.address, "PUBLIC_URL": publicURL,
 			})
 		})
 	}
