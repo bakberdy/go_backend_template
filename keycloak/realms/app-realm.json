@@ -20,9 +20,9 @@
     "user": "${SMTP_USER}",
     "password": "${SMTP_PASSWORD}"
   },
+  "eventsListeners": ["jboss-logging", "email"],
   "attributes": {
     "actionTokenGeneratedByUserLifespan.verify-email": "86400",
-    "actionTokenGeneratedByUserLifespan.update-email": "3600",
     "actionTokenGeneratedByUserLifespan.reset-credentials": "3600"
   },
   "requiredActions": [
@@ -39,7 +39,7 @@
       "alias": "UPDATE_PROFILE",
       "name": "Update Profile",
       "providerId": "UPDATE_PROFILE",
-      "enabled": true,
+      "enabled": false,
       "defaultAction": false,
       "priority": 40,
       "config": {}
@@ -57,7 +57,7 @@
       "alias": "CONFIGURE_TOTP",
       "name": "Configure OTP",
       "providerId": "CONFIGURE_TOTP",
-      "enabled": true,
+      "enabled": false,
       "defaultAction": false,
       "priority": 54,
       "config": {}
@@ -86,18 +86,16 @@
       "alias": "UPDATE_EMAIL",
       "name": "Update Email",
       "providerId": "UPDATE_EMAIL",
-      "enabled": true,
+      "enabled": false,
       "defaultAction": false,
       "priority": 70,
-      "config": {
-        "max_auth_age": "0"
-      }
+      "config": {}
     },
     {
       "alias": "webauthn-register",
       "name": "Webauthn Register",
       "providerId": "webauthn-register",
-      "enabled": true,
+      "enabled": false,
       "defaultAction": false,
       "priority": 80,
       "config": {}
@@ -106,7 +104,7 @@
       "alias": "webauthn-register-passwordless",
       "name": "Webauthn Register Passwordless",
       "providerId": "webauthn-register-passwordless",
-      "enabled": true,
+      "enabled": false,
       "defaultAction": false,
       "priority": 90,
       "config": {}
@@ -124,7 +122,7 @@
       "alias": "delete_credential",
       "name": "Delete Credential",
       "providerId": "delete_credential",
-      "enabled": true,
+      "enabled": false,
       "defaultAction": false,
       "priority": 110,
       "config": {}
@@ -133,7 +131,7 @@
       "alias": "idp_link",
       "name": "Linking Identity Provider",
       "providerId": "idp_link",
-      "enabled": true,
+      "enabled": false,
       "defaultAction": false,
       "priority": 120,
       "config": {}
@@ -142,7 +140,7 @@
       "alias": "CONFIGURE_RECOVERY_AUTHN_CODES",
       "name": "Recovery Authentication Codes",
       "providerId": "CONFIGURE_RECOVERY_AUTHN_CODES",
-      "enabled": true,
+      "enabled": false,
       "defaultAction": false,
       "priority": 130,
       "config": {}
@@ -159,9 +157,15 @@
   ],
   "clients": [
     {
+      "clientId": "account",
+      "name": "Keycloak's account pages and their API: switched off",
+      "enabled": false
+    },
+    {
       "clientId": "mobile-app",
       "name": "Mobile app",
       "publicClient": true,
+      "fullScopeAllowed": false,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "redirectUris": [
@@ -203,6 +207,7 @@
       "clientId": "local-cli",
       "name": "Local development only: gets tokens with a user name and password",
       "publicClient": true,
+      "fullScopeAllowed": false,
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": true,
       "protocolMappers": [

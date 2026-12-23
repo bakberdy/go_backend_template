@@ -3,9 +3,12 @@ package support
 import (
 	"encoding/base64"
 	"encoding/json"
+	"html"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -73,6 +76,49 @@ func askForTokens(t *testing.T, realm string, form url.Values) (answer map[strin
 		t.Fatal(err)
 	}
 	return answer
+}
+
+// AskForPage signs the app user in as the app does, on Keycloak's page, and asks
+// for another page of Keycloak, such as UPDATE_PASSWORD. It returns the address
+// to which Keycloak sends the browser.
+func AskForPage(t *testing.T, page string) *url.URL {
+	t.Helper()
+	browser := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	signIn, err := browser.Get(KeycloakURL(t) + "/realms/app/protocol/openid-connect/auth?" + url.Values{
+		"client_id": {"mobile-app"}, "redirect_uri": {"com.acme.app:/oauth2redirect"}, "response_type": {"code"}, "scope": {"openid"},
+		"code_challenge_method": {"S256"}, "code_challenge": {strings.Repeat("x", 43)}, "kc_action": {page},
+	}.Encode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer signIn.Body.Close()
+	body, err := io.ReadAll(signIn.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := regexp.MustCompile(`<form[^>]+action="([^"]+)"`).FindSubmatch(body)
+	if form == nil {
+		t.Fatalf("Keycloak shows no sign-in form, status %d", signIn.StatusCode)
+	}
+	request, err := http.NewRequest("POST", html.UnescapeString(string(form[1])),
+		strings.NewReader(url.Values{"username": {"customer@example.com"}, "password": {"local-password"}}.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for _, cookie := range signIn.Cookies() {
+		request.AddCookie(cookie)
+	}
+	answer, err := browser.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer answer.Body.Close()
+	address, err := answer.Location()
+	if err != nil {
+		t.Fatalf("Keycloak sends the browser nowhere after the sign-in, status %d", answer.StatusCode)
+	}
+	return address
 }
 
 // Subject returns the user or service that a token names. The token may stand

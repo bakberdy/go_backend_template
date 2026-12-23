@@ -274,3 +274,39 @@ func TestRefreshTokensWorkOnce(t *testing.T) {
 		})
 	}
 }
+
+// TestAppUsersChangeOnlyTheirPassword checks the development realm app: whoever
+// knows the password of an account opens the page for a new password, but no
+// other, and doesn't reach the account pages. In a Keycloak created before this
+// setting, close them by hand: keycloak/README.md says where.
+func TestAppUsersChangeOnlyTheirPassword(t *testing.T) {
+	if address := support.AskForPage(t, "UPDATE_PASSWORD"); address.Query().Get("execution") != "UPDATE_PASSWORD" {
+		t.Errorf("the page for a new password doesn't open, but %s", address)
+	}
+	for _, page := range []string{
+		"UPDATE_EMAIL", "UPDATE_PROFILE", "CONFIGURE_TOTP", "CONFIGURE_RECOVERY_AUTHN_CODES",
+		"webauthn-register", "webauthn-register-passwordless", "delete_credential", "delete_account", "idp_link",
+	} {
+		if address := support.AskForPage(t, page); address.Query().Get("kc_action_status") != "error" {
+			t.Errorf("%s: Keycloak sends the browser to %s, want the app with an error", page, address)
+		}
+	}
+
+	token := support.PersonToken(t, "app", "customer@example.com", "access_token")
+	for _, page := range []string{"", "/sessions/devices", "/credentials"} {
+		r, err := http.NewRequest("GET", support.KeycloakURL(t)+"/realms/app/account"+page, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Authorization", "Bearer "+token)
+		r.Header.Set("Accept", "application/json")
+		answer, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		answer.Body.Close()
+		if answer.StatusCode != http.StatusNotFound {
+			t.Errorf("account%s: status %d, want 404", page, answer.StatusCode)
+		}
+	}
+}
